@@ -18,6 +18,7 @@ import { getAllDepartments } from '../../api/DepartmentAPI';
 import { getAllUsers, getUserInfo } from '../../api/auth';
 import { getPhuLuc1BRecords, saveOrSubmitPhuLuc1B, approvePhuLuc1B, undoApprovePhuLuc1B } from '../../api/pl1bApi';
 import { categorizeUsers, isBghUser } from '../../utils/userClassification';
+import { useNotificationContext } from '../../context/NotificationContext';
 import { removeVietnameseTones as removeAccents } from '../../utils/stringUtils';
 import { getDefaultPL1BState, getAllPL1BItems, PL1B_MAX_SCORE_A } from './pl1bConstants';
 import { addPhuLuc1BSheet } from './pl1bExcelHelper';
@@ -51,6 +52,7 @@ const TaskReportPage = () => {
 
     const reportPrintRef = useRef(null);
     const [searchParams] = useSearchParams();
+    const { refetchNotificationCounts } = useNotificationContext();
 
     // Filter states
     const [reportType, setReportType] = useState(() => {
@@ -161,6 +163,7 @@ const TaskReportPage = () => {
             submittedAt: serverRec.submittedAt || null,
             approvedBy: serverRec.approvedBy || null,
             approvedAt: serverRec.approvedAt || null,
+            reviewer: serverRec.reviewer || null,
             history: Array.isArray(serverRec.history) ? serverRec.history : [],
         };
         setPl1bStore(prev => {
@@ -235,6 +238,13 @@ const TaskReportPage = () => {
             return;
         }
         const pState = getEffectivePl1bState(userObj, 0);
+        const reviewerId = pState?.reviewer?._id || pState?.reviewer || null;
+
+        if (action === 'SUBMIT' && requiresBghReviewer && !reviewerId) {
+            message.warning("Tài khoản Cấp trưởng / Cấp phó vui lòng chọn Lãnh đạo Ban Giám hiệu phù hợp trước khi Gửi duyệt!");
+            return;
+        }
+
         const { totalScoreA, kpiScore70, bonusScore, finalTotalScore } = computePl1bScoreSummary(record, pState);
 
         setPl1bSubmitting(true);
@@ -255,12 +265,14 @@ const TaskReportPage = () => {
                 kpiScore70,
                 bonusScore,
                 finalTotalScore,
+                reviewerId,
                 action,
             };
             const res = await saveOrSubmitPhuLuc1B(payload);
             if (res?.success) {
                 applyServerPl1bRecordToStore(res.data);
                 syncUserProfileInMemory(res.profileSync);
+                refetchNotificationCounts?.();
                 if (res.profileSync?.updated) {
                     message.success(
                         `${res.message} (Đã tự động lưu bổ sung thông tin hồ sơ thành viên vào Quản lý người dùng)`
@@ -319,6 +331,7 @@ const TaskReportPage = () => {
             if (res?.success) {
                 applyServerPl1bRecordToStore(res.data);
                 syncUserProfileInMemory(res.profileSync);
+                refetchNotificationCounts?.();
                 message.success(res.message || "Đã cập nhật thông tin và duyệt Phụ lục 1B thành công!");
             } else {
                 message.error(res?.message || "Không thể duyệt Phụ lục 1B");
@@ -349,6 +362,7 @@ const TaskReportPage = () => {
             });
             if (res?.success) {
                 applyServerPl1bRecordToStore(res.data);
+                refetchNotificationCounts?.();
                 message.success(res.message || "Đã hoàn tác duyệt Phụ lục 1B thành công!");
             } else {
                 message.error(res?.message || "Không thể hoàn tác duyệt Phụ lục 1B");
@@ -438,6 +452,15 @@ const TaskReportPage = () => {
         if (isBGH || isCapTruong) return false;
         return true;
     }, [isBGH, isCapTruong]);
+
+    const bghUsers = useMemo(() => {
+        return users.filter(u => isBghUser(u));
+    }, [users]);
+
+    // Cấp trưởng và Cấp phó khi gửi duyệt sẽ chọn Ban Giám hiệu phù hợp
+    const requiresBghReviewer = useMemo(() => {
+        return !isBGH && !isManagerOrAdmin && (isCapTruong || currentUserRole === 'cappho');
+    }, [isBGH, isManagerOrAdmin, isCapTruong, currentUserRole]);
 
     // Tải danh mục phòng ban và người dùng
     useEffect(() => {
@@ -2902,6 +2925,8 @@ const TaskReportPage = () => {
                                             canApprove={canEditQualityRate}
                                             isManagerOrAdmin={isManagerOrAdmin}
                                             isLockedForUser={isLockedForUser}
+                                            requiresBghReviewer={requiresBghReviewer}
+                                            bghUsers={bghUsers}
                                             submitting={pl1bSubmitting}
                                             approving={pl1bApproving}
                                             undoing={pl1bUndoing}

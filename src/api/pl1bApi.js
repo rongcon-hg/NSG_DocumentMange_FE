@@ -9,6 +9,15 @@ export const getPhuLuc1BRecords = async (params = {}) => {
   }
 };
 
+export const getPendingPhuLuc1BCount = async () => {
+  try {
+    const res = await axiosInstance.get("/api/pl1b/pending-count");
+    return res.data;
+  } catch (error) {
+    return { success: false, count: 0 };
+  }
+};
+
 export const saveOrSubmitPhuLuc1B = async (payload) => {
   try {
     const res = await axiosInstance.post("/api/pl1b/submit", payload);

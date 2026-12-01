@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Button, Input, Radio, Tag, Modal, Timeline, Empty, Tooltip, Popconfirm } from 'antd';
+import { Button, Input, Radio, Tag, Modal, Timeline, Empty, Tooltip, Popconfirm, Select } from 'antd';
 import {
   CheckCircleOutlined,
   ReloadOutlined,
@@ -144,6 +144,8 @@ export function PhuLuc1BToolbar({
   canApprove = false,
   isManagerOrAdmin = false,
   isLockedForUser = false,
+  requiresBghReviewer = false,
+  bghUsers = [],
   submitting = false,
   approving = false,
   undoing = false,
@@ -189,6 +191,11 @@ export function PhuLuc1BToolbar({
           ) : (
             <Tag color="default" className="m-0 font-medium text-xs">
               Chưa gửi duyệt
+            </Tag>
+          )}
+          {pl1bState?.reviewer?.name && (
+            <Tag color="cyan" className="m-0 font-medium text-xs">
+              BGH duyệt: {pl1bState.reviewer.name}
             </Tag>
           )}
         </div>
@@ -404,6 +411,42 @@ export function PhuLuc1BToolbar({
           </div>
         )}
       </div>
+
+      {/* Chọn Lãnh đạo Ban Giám hiệu nhận duyệt (Bắt buộc đối với tài khoản Cấp trưởng / Cấp phó khi gửi duyệt) */}
+      {(requiresBghReviewer || pl1bState?.reviewer) && (
+        <div className="pt-2 border-t border-gray-100 text-xs sm:text-[13px]">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+            <div className="font-semibold text-blue-900 whitespace-nowrap">
+              Lãnh đạo Ban Giám hiệu nhận duyệt {requiresBghReviewer ? <span className="text-red-500">*</span> : ':'}
+            </div>
+            <div className="flex-1 max-w-xl">
+              <Select
+                size="middle"
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                disabled={isLockedForUser || !requiresBghReviewer}
+                placeholder="-- Chọn Lãnh đạo Ban Giám hiệu phù hợp để Gửi duyệt --"
+                className="w-full"
+                value={pl1bState?.reviewer?._id || pl1bState?.reviewer || undefined}
+                onChange={(val) => {
+                  const found = bghUsers.find((u) => String(u._id) === String(val));
+                  onChangeState({
+                    ...pl1bState,
+                    reviewer: found
+                      ? { _id: found._id, name: found.name, position: found.position }
+                      : val || null,
+                  });
+                }}
+                options={bghUsers.map((u) => ({
+                  value: u._id,
+                  label: `${u.name}${u.position?.positionName ? ` (${u.position.positionName})` : ''}`,
+                }))}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Hàng 5: Ý kiến / Nhận xét của cấp có thẩm quyền (Manager / Cấp trưởng nhập khi duyệt, người dùng xem khi đã duyệt) */}
       {(canApprove || (status === 'APPROVED' && pl1bState?.authorityComment)) && (

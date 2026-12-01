@@ -12,6 +12,7 @@ import { getPendingRecordCount } from "../api/onlineRecordApi";
 import { getPendingWorkScheduleCount } from "../api/workScheduleApi";
 import { getVehiclePendingCounts } from "../api/vehicleApi";
 import { getApprovalDocuments } from "../api/approvalDocumentApi";
+import { getPendingPhuLuc1BCount } from "../api/pl1bApi";
 import { 
   getMyNotifications, 
   markNotificationAsRead as apiMarkRead, 
@@ -59,6 +60,7 @@ export const NotificationProvider = ({ children }) => {
     driverTripCount: 0,
   });
   const [approvalDocPendingCount, setApprovalDocPendingCount] = useState(0);
+  const [pl1bPendingCount, setPl1bPendingCount] = useState(0);
   const [approvalDocCounts, setApprovalDocCounts] = useState({
     pendingMyActionCount: 0,
     mySubmittedPendingCount: 0,
@@ -105,6 +107,7 @@ export const NotificationProvider = ({ children }) => {
           wsRes,
           vehRes,
           approvalRes,
+          pl1bRes,
           notifRes,
           userRes
         ] = await Promise.all([
@@ -117,6 +120,7 @@ export const NotificationProvider = ({ children }) => {
           getPendingWorkScheduleCount().catch(e => { console.error(e); return null; }),
           getVehiclePendingCounts().catch(e => { console.error(e); return null; }),
           getApprovalDocuments({ type: "pending_my_action", page: 1, limit: 1 }).catch(e => { console.error(e); return null; }),
+          getPendingPhuLuc1BCount().catch(e => { console.error(e); return null; }),
           getMyNotifications({ limit: 20, unreadOnly: "true" }).catch(e => { console.error(e); return null; }),
           userInfo.userId ? fetchUserInfoApi(userInfo.userId).catch(e => { console.error(e); return null; }) : Promise.resolve(null)
         ]);
@@ -175,6 +179,12 @@ export const NotificationProvider = ({ children }) => {
           });
         } else {
           setApprovalDocPendingCount(0);
+        }
+
+        if (pl1bRes && pl1bRes.success) {
+          setPl1bPendingCount(pl1bRes.count ?? 0);
+        } else {
+          setPl1bPendingCount(0);
         }
 
         if (notifRes && notifRes.success) {
@@ -258,6 +268,7 @@ export const NotificationProvider = ({ children }) => {
       setTrainingPendingCount(0);
       setOnlineRecordPendingCount(0);
       setWorkSchedulePendingCount(0);
+      setPl1bPendingCount(0);
       setUserNotifications([]);
       setUnreadNotificationCount(0);
     } finally {
@@ -292,6 +303,7 @@ export const NotificationProvider = ({ children }) => {
       setTrainingPendingCount(0);
       setOnlineRecordPendingCount(0);
       setWorkSchedulePendingCount(0);
+      setPl1bPendingCount(0);
       setUserNotifications([]);
       setUnreadNotificationCount(0);
       setAvatarUrl(null);
@@ -343,6 +355,7 @@ export const NotificationProvider = ({ children }) => {
     vehiclePendingDetails,
     approvalDocPendingCount,
     approvalDocCounts,
+    pl1bPendingCount,
     userNotifications,
     unreadNotificationCount,
     markNotificationAsRead: handleMarkAsRead,

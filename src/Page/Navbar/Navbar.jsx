@@ -34,6 +34,7 @@ const Sidebar = ({ mobileOpen, onMobileClose, onMenuItemClick }) => {
     workSchedulePendingCount: contextWorkScheduleCount,
     vehiclePendingCount: contextVehiclePendingCount,
     approvalDocPendingCount,
+    pl1bPendingCount,
   } = useNotificationContext();
   const { theme } = useTheme();
   const [totalPendingReplies, setTotalPendingReplies] = useState(0);
@@ -404,7 +405,14 @@ const Sidebar = ({ mobileOpen, onMobileClose, onMenuItemClick }) => {
         {
           key: "/schedule-group",
           icon: <ProjectOutlined />,
-          label: "Công việc",
+          label: (
+            <div className="flex items-center justify-between w-full">
+              <span className="truncate">Công việc</span>
+              {pl1bPendingCount > 0 && (
+                <Badge count={pl1bPendingCount} size="small" overflowCount={99} className="mr-5 shrink-0" />
+              )}
+            </div>
+          ),
           children: [
             createLinkItem("/schedule/all", "Tất cả công việc"),
             createLinkItem("/schedule/create", "Tạo công việc"),
@@ -419,7 +427,7 @@ const Sidebar = ({ mobileOpen, onMobileClose, onMenuItemClick }) => {
               ? [createLinkItem("/schedule/quarterly-plan", "Kế hoạch quý")]
               : []),
             createLinkItem("/schedule/kpi", "Đánh giá & KPI"),
-            createLinkItem("/schedule/report?type=IPCV", "Xuất DMCV → iCPV"),
+            createLinkItem("/schedule/report?type=IPCV", "Xuất DMCV → iCPV", pl1bPendingCount),
             ...((isAdmin || isManager)
               ? [createLinkItem("/schedule/focus-axes", "Quản lý trục kết quả")]
               : []),
