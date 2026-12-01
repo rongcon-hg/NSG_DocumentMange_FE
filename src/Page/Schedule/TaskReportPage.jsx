@@ -52,7 +52,7 @@ const TaskReportPage = () => {
 
     const reportPrintRef = useRef(null);
     const [searchParams] = useSearchParams();
-    const { refetchNotificationCounts } = useNotificationContext();
+    const { refetchNotificationCounts, pl1bPendingList = [] } = useNotificationContext();
 
     // Filter states
     const [reportType, setReportType] = useState(() => {
@@ -374,6 +374,38 @@ const TaskReportPage = () => {
             setPl1bUndoing(false);
         }
     };
+
+    const handleSelectPendingPl1bItem = (item) => {
+        if (!item?.user?._id) return;
+        setReportType('PL1B');
+        if (item.periodType) setPeriodType(item.periodType);
+        if (item.year) setSelectedYear(item.year);
+        if (item.periodType === 'QUARTER' && item.quarter) setSelectedQuarter(item.quarter);
+        if (item.periodType === 'MONTH' && item.month) setSelectedMonth(item.month);
+        if (isBGH) {
+            setSelectedDept("");
+        }
+        setSelectedUserId(item.user._id);
+    };
+
+    // Map danh sách các user đang có hồ sơ Phụ lục 1B chờ duyệt để gắn Tag nổi bật trong ô Chọn cán bộ
+    const pendingPl1bByUserId = useMemo(() => {
+        const map = {};
+        (Array.isArray(pl1bPendingList) ? pl1bPendingList : []).forEach((item) => {
+            const uid = item?.user?._id || item?.user;
+            if (!uid) return;
+            const key = String(uid);
+            if (!map[key]) map[key] = [];
+            const pText =
+                item.periodType === 'QUARTER'
+                    ? `Q${item.quarter}/${item.year}`
+                    : item.periodType === 'MONTH'
+                    ? `T${item.month}/${item.year}`
+                    : `${item.year}`;
+            map[key].push({ ...item, periodShort: pText });
+        });
+        return map;
+    }, [pl1bPendingList]);
 
     const [periodType, setPeriodType] = useState('QUARTER'); // 'QUARTER' | 'MONTH' | 'YEAR'
     const [selectedQuarter, setSelectedQuarter] = useState(currentQuarter);
@@ -2708,7 +2740,14 @@ const TaskReportPage = () => {
                             >
                                 <Radio.Button value="PL1B" className="text-center !border-none">
                                     <div className="flex flex-col items-center justify-center py-1 leading-tight">
-                                        <span className="font-semibold text-xs sm:text-sm">Phụ lục 1B</span>
+                                        <span className="font-semibold text-xs sm:text-sm flex items-center gap-1">
+                                            Phụ lục 1B
+                                            {pl1bPendingList.length > 0 && (
+                                                <span className="inline-flex items-center justify-center bg-orange-500 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1">
+                                                    {pl1bPendingList.length}
+                                                </span>
+                                            )}
+                                        </span>
                                         <span className="text-[10px] sm:text-[11px] opacity-80">(Bản tự ĐG)</span>
                                     </div>
                                 </Radio.Button>
@@ -2855,9 +2894,17 @@ const TaskReportPage = () => {
                                             const posStr = u.position?.positionName ? ` (${u.position.positionName})` : "";
                                             const deptStr = u.department?.departmentName ? ` - ${u.department.departmentName}` : "";
                                             const labelStr = `${u.name || ""}${posStr}${deptStr}`.trim();
+                                            const pendingItems = pendingPl1bByUserId[String(u._id)] || [];
                                             return (
                                                 <Option key={u._id} value={u._id} label={labelStr}>
-                                                    {labelStr}
+                                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                        <span>{labelStr}</span>
+                                                        {pendingItems.length > 0 && (
+                                                            <Tag color="orange" className="m-0 text-[11px] font-semibold">
+                                                                Chờ duyệt 1B ({pendingItems.map(p => p.periodShort).join(', ')})
+                                                            </Tag>
+                                                        )}
+                                                    </div>
                                                 </Option>
                                             );
                                         })}
@@ -2868,6 +2915,65 @@ const TaskReportPage = () => {
                     </Col>
                 </Row>
             </div>
+
+            {/* Danh sách người đang gửi duyệt Phụ lục 1B (Click chọn nhanh để mở & duyệt ngay) */}
+            {pl1bPendingList.length > 0 && (
+                <div className="print:hidden bg-amber-50/90 border border-amber-200 rounded-xl p-3 sm:p-4 mb-5 shadow-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                        <div className="font-bold text-amber-900 text-xs sm:text-sm flex items-center gap-2">
+                            <span className="inline-block w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
+                            <span>
+                                Danh sách cán bộ đang gửi duyệt Phụ lục 1B ({pl1bPendingList.length} hồ sơ) — Bấm vào tên để xem và duyệt:
+                            </span>
+                        </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        {pl1bPendingList.map((item) => {
+                            const u = item.user || {};
+                            const isActive =
+                                reportType === 'PL1B' &&
+                                String(selectedUserId) === String(u._id) &&
+                                periodType === item.periodType &&
+                                Number(selectedYear) === Number(item.year) &&
+                                (item.periodType !== 'QUARTER' || Number(selectedQuarter) === Number(item.quarter)) &&
+                                (item.periodType !== 'MONTH' || Number(selectedMonth) === Number(item.month));
+                            const periodBadge =
+                                item.periodType === 'QUARTER'
+                                    ? `Quý ${item.quarter}/${item.year}`
+                                    : item.periodType === 'MONTH'
+                                    ? `Tháng ${item.month}/${item.year}`
+                                    : `Năm ${item.year}`;
+                            return (
+                                <button
+                                    key={item._id}
+                                    type="button"
+                                    onClick={() => handleSelectPendingPl1bItem(item)}
+                                    className={`text-left px-3 py-2 rounded-lg border transition-all text-xs flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 cursor-pointer ${
+                                        isActive
+                                            ? 'bg-blue-600 text-white border-blue-700 shadow-sm'
+                                            : 'bg-white hover:bg-amber-100/70 text-slate-800 border-amber-300'
+                                    }`}
+                                >
+                                    <span className="font-bold">{u.name || 'Cán bộ'}</span>
+                                    <span className={isActive ? 'text-blue-100' : 'text-slate-500'}>
+                                        ({u.position?.positionName || 'Cán bộ'}{u.department?.departmentName ? ` - ${u.department.departmentName}` : ''})
+                                    </span>
+                                    <span className={`px-1.5 py-0.5 rounded font-semibold text-[11px] ${
+                                        isActive ? 'bg-blue-500 text-white' : 'bg-amber-100 text-amber-800'
+                                    }`}>
+                                        {periodBadge} • {item.finalTotalScore ?? 0}đ
+                                    </span>
+                                    {item.submittedAt && (
+                                        <span className={`text-[11px] ${isActive ? 'text-blue-100' : 'text-slate-400'}`}>
+                                            {dayjs(item.submittedAt).format('DD/MM HH:mm')}
+                                        </span>
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
 
             {/* Vùng hiển thị Trang In Văn bản (Paper Preview Container) */}
             <div className="flex justify-center">

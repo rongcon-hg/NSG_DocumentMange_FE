@@ -61,6 +61,7 @@ export const NotificationProvider = ({ children }) => {
   });
   const [approvalDocPendingCount, setApprovalDocPendingCount] = useState(0);
   const [pl1bPendingCount, setPl1bPendingCount] = useState(0);
+  const [pl1bPendingList, setPl1bPendingList] = useState([]);
   const [approvalDocCounts, setApprovalDocCounts] = useState({
     pendingMyActionCount: 0,
     mySubmittedPendingCount: 0,
@@ -183,8 +184,10 @@ export const NotificationProvider = ({ children }) => {
 
         if (pl1bRes && pl1bRes.success) {
           setPl1bPendingCount(pl1bRes.count ?? 0);
+          setPl1bPendingList(Array.isArray(pl1bRes.pendingList) ? pl1bRes.pendingList : []);
         } else {
           setPl1bPendingCount(0);
+          setPl1bPendingList([]);
         }
 
         if (notifRes && notifRes.success) {
@@ -269,6 +272,7 @@ export const NotificationProvider = ({ children }) => {
       setOnlineRecordPendingCount(0);
       setWorkSchedulePendingCount(0);
       setPl1bPendingCount(0);
+      setPl1bPendingList([]);
       setUserNotifications([]);
       setUnreadNotificationCount(0);
     } finally {
@@ -304,6 +308,7 @@ export const NotificationProvider = ({ children }) => {
       setOnlineRecordPendingCount(0);
       setWorkSchedulePendingCount(0);
       setPl1bPendingCount(0);
+      setPl1bPendingList([]);
       setUserNotifications([]);
       setUnreadNotificationCount(0);
       setAvatarUrl(null);
@@ -356,6 +361,7 @@ export const NotificationProvider = ({ children }) => {
     approvalDocPendingCount,
     approvalDocCounts,
     pl1bPendingCount,
+    pl1bPendingList,
     userNotifications,
     unreadNotificationCount,
     markNotificationAsRead: handleMarkAsRead,
