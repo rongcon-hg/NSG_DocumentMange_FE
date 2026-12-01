@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Select, Form, Button, Table, message, Spin, Modal, Input, Card, Upload, Alert, Tag, Tooltip, Switch } from "antd";
+import { Select, Form, Button, Table, message, notification, Spin, Modal, Input, Card, Upload, Alert, Tag, Tooltip, Switch } from "antd";
 import { getAllUsersCanSearchBanUser, updateUserInfo, disableUser, restoreUser, deleteUser, importUsersApi, syncUserRolesApi } from "../../api/auth";
 import { getAllPositions } from "../../api/PositionAPI";
 import { getAllDepartments } from "../../api/DepartmentAPI";
@@ -32,6 +32,7 @@ const UserListPage = () => {
   const [users, setUsers] = useState([]);
   const [allUsers, setAllUsers] = useState([]); // Lưu toàn bộ danh sách người dùng
   const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState(false);
   const [isModalVisible, setIsModalVisible] = useState(false);  
   const [isRestoreModalVisible, setIsRestoreModalVisible] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
@@ -259,8 +260,8 @@ const UserListPage = () => {
       unionPosition: user.unionPosition || "",
       zaloId: user.zaloId || "",
       role: user.role,
-      position: user.position?._id,
-      department: user.department?._id,
+      position: typeof user.position === "object" ? user.position?._id : user.position,
+      department: typeof user.department === "object" ? user.department?._id : user.department,
       description: user.description || "",
       password: "",
     });
@@ -269,7 +270,7 @@ const UserListPage = () => {
 
   // Cập nhật thông tin người dùng
   const handleUpdate = async (values) => {
-    if (!selectedUser) return;
+    if (!selectedUser || updating) return;
     if (values.role === "admin" && currentUserRole !== "admin") {
       message.error("Chỉ Quản trị viên (Admin) mới có quyền phân quyền vai trò Admin!");
       return;
@@ -278,6 +279,7 @@ const UserListPage = () => {
       message.error("Bạn không có quyền chỉnh sửa tài khoản Quản trị viên (Admin)!");
       return;
     }
+    setUpdating(true);
     try {
       const updatedData = {
         name: values.name,
@@ -290,37 +292,71 @@ const UserListPage = () => {
         role: values.role,
         position: values.position,
         department: values.department,
-        description: values.description,
+        description: values.description || "",
         password: values.password || undefined,
       };
       const response = await updateUserInfo(selectedUser._id, updatedData);
-      if (response.success) {
-        // Cập nhật lại danh sách người dùng trên giao diện với dữ liệu mới nhất trả về từ server
+      if (response && (response.success || response.data)) {
         const updatedUserFromServer = response.data;
         const positionObj = positions.find((p) => p._id === values.position);
         const departmentObj = departments.find((d) => d._id === values.department);
 
-        const updatedUsers = allUsers.map((user) =>
-          user._id === selectedUser._id 
-            ? { 
-                ...user, 
-                ...updatedData,
-                ...(updatedUserFromServer ? { role: updatedUserFromServer.role } : {}),
-                position: positionObj ? { _id: positionObj._id, positionName: positionObj.name, positionCode: positionObj.code } : user.position,
-                department: departmentObj ? { _id: departmentObj._id, departmentName: departmentObj.name } : user.department,
-              } 
-            : user
+        setAllUsers((prev) =>
+          prev.map((user) =>
+            user._id === selectedUser._id
+              ? {
+                  ...user,
+                  ...updatedData,
+                  ...(updatedUserFromServer || {}),
+                  position:
+                    updatedUserFromServer?.position && typeof updatedUserFromServer.position === "object"
+                      ? updatedUserFromServer.position
+                      : positionObj
+                      ? { _id: positionObj._id, positionName: positionObj.name, positionCode: positionObj.code }
+                      : user.position,
+                  department:
+                    updatedUserFromServer?.department && typeof updatedUserFromServer.department === "object"
+                      ? updatedUserFromServer.department
+                      : departmentObj
+                      ? { _id: departmentObj._id, departmentName: departmentObj.name }
+                      : user.department,
+                }
+              : user
+          )
         );
-        setAllUsers(updatedUsers);
-        message.success("Cập nhật thông tin người dùng thành công!");
         setIsModalVisible(false);
+        setSelectedUser(null);
         form.resetFields();
+        notification.success({
+          message: "Cập nhật thành công",
+          description: `Đã cập nhật thông tin người dùng "${values.name}".`,
+          placement: "topRight",
+          duration: 3,
+        });
+        message.success("Cập nhật thông tin người dùng thành công!");
+
+        // Đồng bộ lại danh sách mới nhất từ server ở chế độ nền
+        getAllUsersCanSearchBanUser()
+          .then((usersResponse) => {
+            if (usersResponse && Array.isArray(usersResponse.users)) {
+              setAllUsers(usersResponse.users);
+            }
+          })
+          .catch(() => {});
       } else {
-        message.error(response.message || "Lỗi khi cập nhật thông tin người dùng!");
+        message.error(response?.message || "Lỗi khi cập nhật thông tin người dùng!");
       }
     } catch (error) {
-      message.error(error.toString() || "Lỗi khi cập nhật thông tin người dùng!");
+      const errMsg = typeof error === "string" ? error : (error?.message || "Lỗi khi cập nhật thông tin người dùng!");
+      notification.error({
+        message: "Cập nhật thất bại",
+        description: errMsg,
+        placement: "topRight",
+      });
+      message.error(errMsg);
       console.error("Lỗi khi cập nhật:", error);
+    } finally {
+      setUpdating(false);
     }
   };
 
@@ -834,15 +870,18 @@ const UserListPage = () => {
     return filtered;
   }, [allUsers, filters]);
 
-  // Cập nhật danh sách người dùng khi filter thay đổi
+  // Cập nhật danh sách người dùng khi filter hoặc allUsers thay đổi
   useEffect(() => {
     setUsers(applyFilters);
-    // Reset pagination về trang 1 khi filter thay đổi
+  }, [applyFilters]);
+
+  // Chỉ reset pagination về trang 1 khi người dùng thay đổi bộ lọc
+  useEffect(() => {
     setPagination(prev => ({
       ...prev,
       current: 1,
     }));
-  }, [applyFilters]);
+  }, [filters]);
 
   // Xử lý tìm kiếm
   const handleSearch = () => {
@@ -1284,10 +1323,10 @@ const UserListPage = () => {
             <Input.TextArea rows={4} />
           </Form.Item>
           <Form.Item>
-            <Button type="primary" htmlType="submit">
-              Cập nhật
+            <Button type="primary" htmlType="submit" loading={updating}>
+              {updating ? "Đang cập nhật..." : "Cập nhật"}
             </Button>
-            <Button style={{ marginLeft: 8 }} onClick={() => setIsModalVisible(false)}>
+            <Button style={{ marginLeft: 8 }} disabled={updating} onClick={() => setIsModalVisible(false)}>
               Hủy
             </Button>
           </Form.Item>
