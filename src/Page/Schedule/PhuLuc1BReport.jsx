@@ -1,18 +1,145 @@
 import React, { useMemo } from 'react';
-import { Button, Input, Radio, Tag } from 'antd';
-import { CheckCircleOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Button, Input, Radio, Tag, Modal, Timeline, Empty, Tooltip } from 'antd';
+import {
+  CheckCircleOutlined,
+  ReloadOutlined,
+  SendOutlined,
+  SaveOutlined,
+  HistoryOutlined,
+  AuditOutlined,
+  ClockCircleOutlined,
+} from '@ant-design/icons';
+import dayjs from 'dayjs';
 import { PL1B_SECTIONS, PL1B_MAX_SCORE_A } from './pl1bConstants';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
+
+const PL1B_RANK_LABELS = {
+  XS: 'Hoàn thành xuất sắc nhiệm vụ',
+  T: 'Hoàn thành tốt nhiệm vụ',
+  HTNV: 'Hoàn thành nhiệm vụ',
+  KHT: 'Không hoàn thành nhiệm vụ',
+};
+
+const ACTION_CONFIG = {
+  SAVE_DRAFT: { label: 'Lưu nháp', color: 'default' },
+  SUBMIT: { label: 'Gửi duyệt', color: 'processing' },
+  UPDATE_AND_APPROVE: { label: 'Cập nhật & Duyệt', color: 'success' },
+};
+
+/**
+ * Modal hiển thị Lịch sử thao tác & thay đổi trên Phụ lục 1B
+ */
+export function PhuLuc1BHistoryModal({ open, onClose, history = [], targetUserName = '' }) {
+  const orderedHistory = useMemo(() => {
+    return [...(Array.isArray(history) ? history : [])].reverse();
+  }, [history]);
+
+  return (
+    <Modal
+      open={open}
+      onCancel={onClose}
+      footer={[
+        <Button key="close" type="primary" onClick={onClose}>
+          Đóng
+        </Button>,
+      ]}
+      width={760}
+      title={
+        <div className="flex items-center gap-2 text-blue-900 font-bold">
+          <HistoryOutlined />
+          <span>Lịch sử thao tác Phụ lục 1B {targetUserName ? `- ${targetUserName}` : ''}</span>
+        </div>
+      }
+    >
+      {orderedHistory.length === 0 ? (
+        <div className="py-10">
+          <Empty description="Chưa có lịch sử lưu trữ hoặc gửi duyệt cho kỳ đánh giá này." />
+        </div>
+      ) : (
+        <div className="max-h-[65vh] overflow-y-auto pr-2 pt-3">
+          <Timeline
+            items={orderedHistory.map((item, idx) => {
+              const cfg = ACTION_CONFIG[item.action] || { label: item.action, color: 'blue' };
+              const actorName = item.actor?.name || item.actorName || 'Hệ thống';
+              const timeStr = item.createdAt ? dayjs(item.createdAt).format('DD/MM/YYYY HH:mm:ss') : '';
+              return {
+                key: item._id || idx,
+                color:
+                  item.action === 'UPDATE_AND_APPROVE'
+                    ? 'green'
+                    : item.action === 'SUBMIT'
+                    ? 'blue'
+                    : 'gray',
+                children: (
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Tag color={cfg.color} className="m-0 font-semibold">
+                          {cfg.label}
+                        </Tag>
+                        <span className="font-semibold text-slate-800 text-xs sm:text-sm">
+                          {actorName}
+                        </span>
+                      </div>
+                      <span className="text-xs text-slate-500 flex items-center gap-1">
+                        <ClockCircleOutlined /> {timeStr}
+                      </span>
+                    </div>
+
+                    {item.summary && (
+                      <div className="text-xs sm:text-sm text-slate-700 font-medium">{item.summary}</div>
+                    )}
+
+                    {Array.isArray(item.changes) && item.changes.length > 0 && (
+                      <div className="bg-white border border-slate-200 rounded p-2 space-y-1 text-xs">
+                        <div className="font-semibold text-slate-600 mb-1">Chi tiết thay đổi:</div>
+                        {item.changes.map((chg, cIdx) => (
+                          <div key={cIdx} className="flex flex-wrap items-baseline gap-1.5 leading-relaxed">
+                            <span className="font-semibold text-slate-700">{chg.label}:</span>
+                            {chg.oldValue ? (
+                              <>
+                                <span className="line-through text-red-500 bg-red-50 px-1 rounded">
+                                  {chg.oldValue}
+                                </span>
+                                <span className="text-slate-400">→</span>
+                              </>
+                            ) : null}
+                            <span className="text-emerald-700 font-medium bg-emerald-50 px-1 rounded">
+                              {chg.newValue}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ),
+              };
+            })}
+          />
+        </div>
+      )}
+    </Modal>
+  );
+}
 
 /**
  * Thanh công cụ Tiện ích & Cấu hình Phụ lục 1B (Hiển thị bên ngoài giấy in)
  */
 export function PhuLuc1BToolbar({
   pl1bState,
+  userRecord,
   onChangeState,
   onSelectAllMax,
   onResetScores,
+  onSaveDraft,
+  onSubmitForApproval,
+  onApprove,
+  onOpenHistory,
+  canApprove = false,
+  isLockedForUser = false,
+  submitting = false,
+  approving = false,
   totalScoreA,
   kpiScore70,
   bonusScore,
@@ -22,101 +149,262 @@ export function PhuLuc1BToolbar({
     pl1bState?.selfRank ||
     (finalTotalScore >= 90 ? 'XS' : finalTotalScore >= 70 ? 'T' : finalTotalScore >= 50 ? 'HTNV' : 'KHT');
 
+  const status = pl1bState?.status || 'DRAFT';
+  const historyCount = Array.isArray(pl1bState?.history) ? pl1bState.history.length : 0;
+  const userObj = userRecord?.user || {};
+
+  const effectiveDob = pl1bState?.dob !== undefined ? pl1bState.dob : (userObj.birthDate || '');
+  const effectiveParty = pl1bState?.partyRole !== undefined ? pl1bState.partyRole : (userObj.partyPosition || '');
+  const effectiveUnion = pl1bState?.unionRole !== undefined ? pl1bState.unionRole : (userObj.unionPosition || '');
+
+  const missingDbFields = [];
+  if (!String(userObj.birthDate || '').trim()) missingDbFields.push('Ngày sinh');
+  if (!String(userObj.partyPosition || '').trim()) missingDbFields.push('Chức vụ Đảng');
+  if (!String(userObj.unionPosition || '').trim()) missingDbFields.push('Chức vụ đoàn thể');
+
   return (
     <div className="bg-white p-4 rounded-xl border border-blue-200 shadow-sm space-y-3 text-slate-800">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-gray-100">
+      {/* Hàng 1: Tiêu đề, Trạng thái & Điểm tổng */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-gray-100">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-bold text-xs sm:text-sm text-blue-900">Tiện ích Phụ lục 1B:</span>
-          <Button
-            type="primary"
-            size="small"
-            icon={<CheckCircleOutlined />}
-            style={{ backgroundColor: '#16a34a', borderColor: '#16a34a' }}
-            onClick={onSelectAllMax}
-            className="font-medium text-xs"
-          >
-            Tích chọn tất cả Đảm bảo (Tối đa 30đ)
-          </Button>
-          <Button size="small" icon={<ReloadOutlined />} onClick={onResetScores} className="text-xs">
-            Đặt lại điểm về 0
-          </Button>
+          {status === 'APPROVED' ? (
+            <Tag color="success" icon={<CheckCircleOutlined />} className="m-0 font-semibold text-xs">
+              Đã duyệt
+              {pl1bState?.approvedBy?.name ? ` (${pl1bState.approvedBy.name})` : ''}
+              {pl1bState?.approvedAt ? ` - ${dayjs(pl1bState.approvedAt).format('DD/MM HH:mm')}` : ''}
+            </Tag>
+          ) : status === 'SUBMITTED' ? (
+            <Tag color="processing" icon={<ClockCircleOutlined />} className="m-0 font-semibold text-xs">
+              Chờ duyệt
+              {pl1bState?.submittedAt ? ` (${dayjs(pl1bState.submittedAt).format('DD/MM HH:mm')})` : ''}
+            </Tag>
+          ) : (
+            <Tag color="default" className="m-0 font-medium text-xs">
+              Chưa gửi duyệt
+            </Tag>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs">
-          <Tag color="green" className="font-semibold text-xs py-0.5">
+          <Tag color="green" className="font-semibold text-xs py-0.5 m-0">
             Điểm chung (A): {totalScoreA} / 30đ
           </Tag>
-          <Tag color="blue" className="font-semibold text-xs py-0.5">
+          <Tag color="blue" className="font-semibold text-xs py-0.5 m-0">
             Điểm KPI (B): {kpiScore70} / 70đ
           </Tag>
           {bonusScore > 0 && (
-            <Tag color="gold" className="font-semibold text-xs py-0.5">
+            <Tag color="gold" className="font-semibold text-xs py-0.5 m-0">
               Thưởng (C): +{bonusScore}đ
             </Tag>
           )}
-          <Tag color="purple" className="font-bold text-xs sm:text-sm py-0.5">
+          <Tag color="purple" className="font-bold text-xs sm:text-sm py-0.5 m-0">
             TỔNG: {finalTotalScore} / 100đ
           </Tag>
         </div>
       </div>
 
-      {/* Chọn xếp loại & Thông tin cá nhân */}
+      {/* Hàng 2: Nút chấm nhanh & Nút quy trình Lưu / Gửi duyệt / Duyệt / Lịch sử */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-2 border-b border-gray-100">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="primary"
+            size="small"
+            icon={<CheckCircleOutlined />}
+            disabled={isLockedForUser}
+            style={{ backgroundColor: isLockedForUser ? undefined : '#16a34a', borderColor: isLockedForUser ? undefined : '#16a34a' }}
+            onClick={onSelectAllMax}
+            className="font-medium text-xs"
+          >
+            Tích chọn tất cả Đảm bảo (Tối đa 30đ)
+          </Button>
+          <Button
+            size="small"
+            icon={<ReloadOutlined />}
+            disabled={isLockedForUser}
+            onClick={onResetScores}
+            className="text-xs"
+          >
+            Đặt lại điểm về 0
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="small"
+            icon={<HistoryOutlined />}
+            onClick={onOpenHistory}
+            className="text-xs font-medium"
+          >
+            Lịch sử {historyCount > 0 ? `(${historyCount})` : ''}
+          </Button>
+
+          {!isLockedForUser && (
+            <Button
+              size="small"
+              icon={<SaveOutlined />}
+              loading={submitting}
+              onClick={onSaveDraft}
+              className="text-xs font-medium"
+            >
+              Lưu tạm
+            </Button>
+          )}
+
+          {!isLockedForUser && (
+            <Tooltip title="Lưu toàn bộ thông tin đã cập nhật và gửi lên Cấp trưởng / Manager duyệt">
+              <Button
+                type="primary"
+                size="small"
+                icon={<SendOutlined />}
+                loading={submitting}
+                onClick={onSubmitForApproval}
+                className="text-xs font-semibold bg-blue-600 hover:bg-blue-500"
+              >
+                {status === 'SUBMITTED' ? 'Cập nhật & Gửi lại duyệt' : 'Gửi duyệt'}
+              </Button>
+            </Tooltip>
+          )}
+
+          {canApprove && (
+            <Tooltip title="Cập nhật lại các chỉnh sửa của quản lý và xác nhận duyệt mức chấm điểm / xếp loại">
+              <Button
+                type="primary"
+                size="small"
+                icon={<AuditOutlined />}
+                loading={approving}
+                onClick={onApprove}
+                style={{ backgroundColor: '#059669', borderColor: '#059669' }}
+                className="text-xs font-semibold"
+              >
+                {status === 'APPROVED' ? 'Cập nhật & Duyệt lại' : 'Duyệt'}
+              </Button>
+            </Tooltip>
+          )}
+        </div>
+      </div>
+
+      {/* Hàng 3: Chọn xếp loại & Thông tin cá nhân (Ngày sinh, Chức vụ Đảng, Chức vụ đoàn thể) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1 text-xs">
         <div>
-          <div className="font-semibold text-gray-700 mb-1">Mức tự đề xuất xếp loại chất lượng:</div>
+          <div className="font-semibold text-gray-700 mb-1 flex items-center justify-between gap-2 flex-wrap">
+            <span>
+              {canApprove ? 'Mức xếp loại chất lượng (Có thể điều chỉnh trước khi Duyệt):' : 'Mức tự đề xuất xếp loại chất lượng:'}
+            </span>
+          </div>
           <Radio.Group
-            value={activeRank}
-            onChange={(e) => onChangeState({ ...pl1bState, selfRank: e.target.value })}
+            value={canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank}
+            disabled={isLockedForUser}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (canApprove) {
+                onChangeState({ ...pl1bState, selfRank: val, approvedRank: val });
+              } else {
+                onChangeState({ ...pl1bState, selfRank: val });
+              }
+            }}
             className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs font-medium"
           >
             <Radio value="XS">
-              <span className={activeRank === 'XS' ? 'text-green-700 font-bold' : ''}>1. Xuất sắc (≥ 90đ)</span>
+              <span className={(canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank) === 'XS' ? 'text-green-700 font-bold' : ''}>1. Xuất sắc (≥ 90đ)</span>
             </Radio>
             <Radio value="T">
-              <span className={activeRank === 'T' ? 'text-blue-700 font-bold' : ''}>2. Tốt (70đ - 89đ)</span>
+              <span className={(canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank) === 'T' ? 'text-blue-700 font-bold' : ''}>2. Tốt (70đ - 89đ)</span>
             </Radio>
             <Radio value="HTNV">
-              <span className={activeRank === 'HTNV' ? 'text-amber-700 font-bold' : ''}>3. Hoàn thành (50đ - 69đ)</span>
+              <span className={(canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank) === 'HTNV' ? 'text-amber-700 font-bold' : ''}>3. Hoàn thành (50đ - 69đ)</span>
             </Radio>
             <Radio value="KHT">
-              <span className={activeRank === 'KHT' ? 'text-red-600 font-bold' : ''}>4. Không hoàn thành (&lt; 50đ)</span>
+              <span className={(canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank) === 'KHT' ? 'text-red-600 font-bold' : ''}>4. Không hoàn thành (&lt; 50đ)</span>
             </Radio>
           </Radio.Group>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <div>
-            <div className="font-semibold text-gray-700 mb-1">Ngày sinh:</div>
+        <div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div>
+              <div className="font-semibold text-gray-700 mb-1">Ngày sinh:</div>
+              <Input
+                size="small"
+                disabled={isLockedForUser}
+                placeholder="DD/MM/YYYY"
+                value={effectiveDob}
+                onChange={(e) => onChangeState({ ...pl1bState, dob: e.target.value })}
+                className="text-xs"
+              />
+            </div>
+            <div>
+              <div className="font-semibold text-gray-700 mb-1">Chức vụ Đảng:</div>
+              <Input
+                size="small"
+                disabled={isLockedForUser}
+                placeholder="VD: Đảng viên, Bí thư..."
+                value={effectiveParty}
+                onChange={(e) => onChangeState({ ...pl1bState, partyRole: e.target.value })}
+                className="text-xs"
+              />
+            </div>
+            <div>
+              <div className="font-semibold text-gray-700 mb-1">Chức vụ đoàn thể:</div>
+              <Input
+                size="small"
+                disabled={isLockedForUser}
+                placeholder="VD: Công đoàn viên..."
+                value={effectiveUnion}
+                onChange={(e) => onChangeState({ ...pl1bState, unionRole: e.target.value })}
+                className="text-xs"
+              />
+            </div>
+          </div>
+          {missingDbFields.length > 0 && (
+            <div className="text-[11px] text-amber-700 mt-1 italic">
+              * Hồ sơ thành viên chưa có: {missingDbFields.join(', ')}. Khi nhập và Lưu/Gửi duyệt sẽ tự động lưu vào Quản lý người dùng cho các lần sau.
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Hàng 4: Ý kiến / Nhận xét của cấp có thẩm quyền (Manager / Cấp trưởng nhập khi duyệt, người dùng xem khi đã duyệt) */}
+      {(canApprove || (status === 'APPROVED' && pl1bState?.authorityComment)) && (
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-2 pt-2 border-t border-gray-100 text-xs">
+          <div className="md:col-span-3">
+            <div className="font-semibold text-gray-700 mb-1">Nhận xét / Ghi chú của cấp có thẩm quyền:</div>
             <Input
               size="small"
-              placeholder="DD/MM/YYYY"
-              value={pl1bState?.dob || ''}
-              onChange={(e) => onChangeState({ ...pl1bState, dob: e.target.value })}
+              disabled={!canApprove}
+              placeholder="Nhập nhận xét hoặc lý do điều chỉnh xếp loại/điểm (nếu có)..."
+              value={pl1bState?.authorityComment || ''}
+              onChange={(e) => onChangeState({ ...pl1bState, authorityComment: e.target.value })}
               className="text-xs"
             />
           </div>
           <div>
-            <div className="font-semibold text-gray-700 mb-1">Chức vụ Đảng:</div>
+            <div className="font-semibold text-gray-700 mb-1">Điểm chốt duyệt (thang 100):</div>
             <Input
               size="small"
-              placeholder="Đảng viên / Bí thư..."
-              value={pl1bState?.partyRole !== undefined ? pl1bState.partyRole : 'Đảng viên'}
-              onChange={(e) => onChangeState({ ...pl1bState, partyRole: e.target.value })}
-              className="text-xs"
-            />
-          </div>
-          <div>
-            <div className="font-semibold text-gray-700 mb-1">Chức vụ đoàn thể:</div>
-            <Input
-              size="small"
-              placeholder="Công đoàn viên..."
-              value={pl1bState?.unionRole !== undefined ? pl1bState.unionRole : 'Công đoàn viên'}
-              onChange={(e) => onChangeState({ ...pl1bState, unionRole: e.target.value })}
-              className="text-xs"
+              type="number"
+              min={0}
+              max={100}
+              step={0.1}
+              disabled={!canApprove}
+              placeholder={String(finalTotalScore)}
+              value={
+                pl1bState?.approvedScore !== undefined && pl1bState?.approvedScore !== null
+                  ? pl1bState.approvedScore
+                  : finalTotalScore
+              }
+              onChange={(e) => {
+                const rawVal = e.target.value;
+                onChangeState({
+                  ...pl1bState,
+                  approvedScore: rawVal === '' ? null : Number(rawVal),
+                });
+              }}
+              className="text-xs font-semibold text-emerald-700"
             />
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -130,6 +418,7 @@ export default function PhuLuc1BReport({
   onResetScores,
   effectiveSignature,
   isPrintView = false,
+  isLockedForUser = false,
 }) {
   const user = record.user || {};
   const userName = user.name || '';
@@ -179,6 +468,7 @@ export default function PhuLuc1BReport({
 
   // Cập nhật điểm cho 1 tiêu chí
   const handleScoreChange = (code, maxScore, val) => {
+    if (isLockedForUser) return;
     let numeric = Number(val);
     if (isNaN(numeric) || numeric < 0) numeric = 0;
     if (numeric > maxScore) numeric = maxScore;
@@ -190,6 +480,7 @@ export default function PhuLuc1BReport({
 
   // Cập nhật ghi chú cho 1 tiêu chí
   const handleNoteChange = (code, noteText) => {
+    if (isLockedForUser) return;
     const newNotes = { ...notes, [code]: noteText };
     onChangeState({ ...pl1bState, notes: newNotes });
   };
@@ -248,13 +539,13 @@ export default function PhuLuc1BReport({
             Họ và tên: <strong className="uppercase">{userName}</strong>
           </div>
           <div>
-            Ngày sinh: <strong>{pl1bState?.dob || '....................'}</strong>
+            Ngày sinh: <strong>{pl1bState?.dob || user.birthDate || '....................'}</strong>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-6">
           <div>
-            Chức vụ Đảng: <strong>{pl1bState?.partyRole || 'Đảng viên'}</strong>
+            Chức vụ Đảng: <strong>{pl1bState?.partyRole || user.partyPosition || '....................'}</strong>
           </div>
           <div>
             Chức vụ chính quyền: <strong>{userPosition}</strong>
@@ -263,7 +554,7 @@ export default function PhuLuc1BReport({
 
         <div className="flex flex-wrap items-center gap-x-6">
           <div>
-            Chức vụ đoàn thể: <strong>{pl1bState?.unionRole || 'Công đoàn viên'}</strong>
+            Chức vụ đoàn thể: <strong>{pl1bState?.unionRole || user.unionPosition || '....................'}</strong>
           </div>
           <div>
             Đơn vị công tác: <strong>{deptName || 'Trường Cao đẳng Bách khoa Nam Sài Gòn'}</strong>
@@ -359,9 +650,11 @@ export default function PhuLuc1BReport({
                           <input
                             type="text"
                             inputMode="decimal"
+                            readOnly={isLockedForUser}
                             className="w-12 text-center font-bold bg-transparent border-0 outline-none p-0 m-0 text-xs text-black shadow-none ring-0 focus:ring-0"
                             value={currentVal}
                             onChange={(e) => {
+                              if (isLockedForUser) return;
                               const val = parseFloat(e.target.value);
                               if (!isNaN(val)) {
                                 handleScoreChange(item.code, item.maxScore, Math.min(item.maxScore, Math.max(0, val)));
@@ -376,6 +669,7 @@ export default function PhuLuc1BReport({
                         <td className="border border-black p-1">
                           <input
                             type="text"
+                            readOnly={isLockedForUser}
                             className="w-full bg-transparent border-0 outline-none p-0 m-0 text-xs text-black shadow-none ring-0 focus:ring-0"
                             value={notes[item.code] || ''}
                             onChange={(e) => handleNoteChange(item.code, e.target.value)}
@@ -548,14 +842,38 @@ export default function PhuLuc1BReport({
           III. Nhận xét, đánh giá của cấp có thẩm quyền
         </div>
         <div className="text-xs sm:text-sm space-y-2 mb-4 leading-loose text-gray-800">
-          <div className="flex items-center">
-            <span className="whitespace-nowrap">- Chấm điểm:&nbsp;</span>
-            <span className="border-b border-dotted border-gray-400 flex-1 h-4"></span>
-          </div>
-          <div className="flex items-center">
-            <span className="whitespace-nowrap">- Đề xuất xếp loại:&nbsp;</span>
-            <span className="border-b border-dotted border-gray-400 flex-1 h-4"></span>
-          </div>
+          {pl1bState?.status === 'APPROVED' ? (
+            <>
+              <div className="flex items-start flex-wrap gap-1">
+                <span className="whitespace-nowrap">- Chấm điểm:&nbsp;</span>
+                <strong className="text-gray-900">
+                  {pl1bState?.approvedScore ?? finalTotalScore} / 100 điểm
+                </strong>
+                {pl1bState?.authorityComment && (
+                  <span className="text-gray-800 italic ml-2">
+                    ({pl1bState.authorityComment})
+                  </span>
+                )}
+              </div>
+              <div className="flex items-start flex-wrap gap-1">
+                <span className="whitespace-nowrap">- Đề xuất xếp loại:&nbsp;</span>
+                <strong className="text-gray-900">
+                  {PL1B_RANK_LABELS[pl1bState?.approvedRank || activeRank] || activeRank}
+                </strong>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center">
+                <span className="whitespace-nowrap">- Chấm điểm:&nbsp;</span>
+                <span className="border-b border-dotted border-gray-400 flex-1 h-4"></span>
+              </div>
+              <div className="flex items-center">
+                <span className="whitespace-nowrap">- Đề xuất xếp loại:&nbsp;</span>
+                <span className="border-b border-dotted border-gray-400 flex-1 h-4"></span>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -570,7 +888,18 @@ export default function PhuLuc1BReport({
           <div className="italic text-[11px] sm:text-xs text-gray-600 mt-0.5">
             *(Xác lập thời điểm, ký, ghi rõ họ tên và đóng dấu)*
           </div>
-          <div className="h-28"></div>
+          {pl1bState?.status === 'APPROVED' ? (
+            <div className="py-6 text-xs text-emerald-800 font-semibold">
+              <div>Đã duyệt: {pl1bState?.approvedBy?.name || 'Cấp có thẩm quyền'}</div>
+              {pl1bState?.approvedAt && (
+                <div className="italic font-normal text-gray-600">
+                  ({dayjs(pl1bState.approvedAt).format('DD/MM/YYYY HH:mm')})
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="h-28"></div>
+          )}
         </div>
       </div>
     </div>

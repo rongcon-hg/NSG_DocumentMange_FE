@@ -280,6 +280,45 @@ const CreateUserPage = () => {
                     />
                   </Form.Item>
                 </Col>
+
+                <Col xs={24} sm={12} lg={8}>
+                  <Form.Item
+                    label={<span className="font-semibold text-slate-700">Ngày sinh</span>}
+                    name="birthDate"
+                  >
+                    <Input
+                      placeholder="VD: 15/08/1988"
+                      size="large"
+                      className="rounded-xl"
+                    />
+                  </Form.Item>
+                </Col>
+
+                <Col xs={24} sm={12} lg={8}>
+                  <Form.Item
+                    label={<span className="font-semibold text-slate-700">Chức vụ Đảng</span>}
+                    name="partyPosition"
+                  >
+                    <Input
+                      placeholder="VD: Đảng viên / Bí thư chi bộ..."
+                      size="large"
+                      className="rounded-xl"
+                    />
+                  </Form.Item>
+                </Col>
+
+                <Col xs={24} sm={12} lg={8}>
+                  <Form.Item
+                    label={<span className="font-semibold text-slate-700">Chức vụ đoàn thể</span>}
+                    name="unionPosition"
+                  >
+                    <Input
+                      placeholder="VD: Công đoàn viên / Ủy viên BCH..."
+                      size="large"
+                      className="rounded-xl"
+                    />
+                  </Form.Item>
+                </Col>
               </Row>
             </Card>
 

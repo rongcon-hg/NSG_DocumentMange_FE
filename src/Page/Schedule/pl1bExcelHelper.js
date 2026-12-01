@@ -90,9 +90,9 @@ export const addPhuLuc1BSheet = (workbook, record, pl1bState, sheetName = 'Phu_L
     return row;
   };
 
-  addInfoRow('Họ và tên:', userName, 'Ngày sinh:', pl1bState?.dob || '...');
-  addInfoRow('Chức vụ Đảng:', pl1bState?.partyRole || 'Đảng viên', 'Chức vụ chính quyền:', userPosition);
-  addInfoRow('Chức vụ đoàn thể:', pl1bState?.unionRole || 'Công đoàn viên', 'Đơn vị công tác:', deptName);
+  addInfoRow('Họ và tên:', userName, 'Ngày sinh:', pl1bState?.dob || user.birthDate || '...');
+  addInfoRow('Chức vụ Đảng:', pl1bState?.partyRole || user.partyPosition || '...', 'Chức vụ chính quyền:', userPosition);
+  addInfoRow('Chức vụ đoàn thể:', pl1bState?.unionRole || user.unionPosition || '...', 'Đơn vị công tác:', deptName);
 
   const introRow = ws.addRow(['I. Tự đánh giá kết quả thực hiện nhiệm vụ:']);
   introRow.font = { name: 'Times New Roman', size: 11, bold: true };
@@ -330,11 +330,29 @@ export const addPhuLuc1BSheet = (workbook, record, pl1bState, sheetName = 'Phu_L
   const sec3Title = ws.addRow(['III. Nhận xét, đánh giá của cấp có thẩm quyền']);
   sec3Title.font = { name: 'Times New Roman', size: 11, bold: true };
 
-  const sec3Score = ws.addRow(['- Chấm điểm: ....................................................................................................................................................']);
-  sec3Score.font = { name: 'Times New Roman', size: 10 };
+  const approvedRankCode = pl1bState?.approvedRank || pl1bState?.selfRank || 'XS';
+  const approvedRankText =
+    approvedRankCode === 'XS'
+      ? 'Hoàn thành xuất sắc nhiệm vụ'
+      : approvedRankCode === 'T'
+      ? 'Hoàn thành tốt nhiệm vụ'
+      : approvedRankCode === 'HTNV'
+      ? 'Hoàn thành nhiệm vụ'
+      : 'Không hoàn thành nhiệm vụ';
 
-  const sec3Rank = ws.addRow(['- Đề xuất xếp loại: ............................................................................................................................................']);
-  sec3Rank.font = { name: 'Times New Roman', size: 10 };
+  const isApproved = pl1bState?.status === 'APPROVED';
+  const scoreDisplay = isApproved
+    ? `- Chấm điểm: ${pl1bState?.approvedScore ?? pl1bState?.finalTotalScore ?? ''} / 100 điểm${pl1bState?.authorityComment ? ` (${pl1bState.authorityComment})` : ''}`
+    : '- Chấm điểm: ....................................................................................................................................................';
+  const rankDisplay = isApproved
+    ? `- Đề xuất xếp loại: ${approvedRankText}`
+    : '- Đề xuất xếp loại: ............................................................................................................................................';
+
+  const sec3Score = ws.addRow([scoreDisplay]);
+  sec3Score.font = { name: 'Times New Roman', size: 10, bold: isApproved };
+
+  const sec3Rank = ws.addRow([rankDisplay]);
+  sec3Rank.font = { name: 'Times New Roman', size: 10, bold: isApproved };
 
   // Xác nhận của tập thể lãnh đạo cơ quan, đơn vị (phía bên phải dưới Mục III)
   ws.addRow([]);

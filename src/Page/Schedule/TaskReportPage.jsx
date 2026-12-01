@@ -16,11 +16,12 @@ import { jwtDecode } from 'jwt-decode';
 import { getKpiStats, evaluateTask } from '../../api/taskApi';
 import { getAllDepartments } from '../../api/DepartmentAPI';
 import { getAllUsers, getUserInfo } from '../../api/auth';
+import { getPhuLuc1BRecords, saveOrSubmitPhuLuc1B, approvePhuLuc1B } from '../../api/pl1bApi';
 import { categorizeUsers, isBghUser } from '../../utils/userClassification';
 import { removeVietnameseTones as removeAccents } from '../../utils/stringUtils';
 import { getDefaultPL1BState, getAllPL1BItems, PL1B_MAX_SCORE_A } from './pl1bConstants';
 import { addPhuLuc1BSheet } from './pl1bExcelHelper';
-import PhuLuc1BReport, { PhuLuc1BToolbar } from './PhuLuc1BReport';
+import PhuLuc1BReport, { PhuLuc1BToolbar, PhuLuc1BHistoryModal } from './PhuLuc1BReport';
 
 const { Title, Text } = Typography;
 const { Option } = Select;
@@ -82,10 +83,45 @@ const TaskReportPage = () => {
             return {};
         }
     });
+    const [pl1bSubmitting, setPl1bSubmitting] = useState(false);
+    const [pl1bApproving, setPl1bApproving] = useState(false);
+    const [historyModalState, setHistoryModalState] = useState({
+        open: false,
+        history: [],
+        userName: '',
+    });
 
     const getPl1bKeyForUser = (userId) => {
         const periodVal = periodType === 'QUARTER' ? `Q${selectedQuarter}` : periodType === 'MONTH' ? `M${selectedMonth}` : 'Y';
         return `${userId || 'DEFAULT'}_${selectedYear}_${periodVal}`;
+    };
+
+    const getEffectivePl1bState = (userObj, fallbackKeyId) => {
+        const uid = userObj?._id || fallbackKeyId;
+        const key = getPl1bKeyForUser(uid);
+        const stored = pl1bStore[key];
+        const base = stored || getDefaultPL1BState();
+        return {
+            ...base,
+            dob: base.dob !== undefined && base.dob !== '' ? base.dob : (userObj?.birthDate || ''),
+            partyRole: base.partyRole !== undefined && base.partyRole !== '' ? base.partyRole : (userObj?.partyPosition || ''),
+            unionRole: base.unionRole !== undefined && base.unionRole !== '' ? base.unionRole : (userObj?.unionPosition || ''),
+        };
+    };
+
+    const computePl1bScoreSummary = (record, pState) => {
+        const scores = pState?.scores || {};
+        let sumA = 0;
+        getAllPL1BItems().forEach(it => {
+            sumA += Number(scores[it.code] !== undefined ? scores[it.code] : it.maxScore);
+        });
+        const totalScoreA = Math.min(PL1B_MAX_SCORE_A, Math.round(sumA * 10) / 10);
+        const kpiScore70 = record?.kpiScore70 !== undefined
+            ? Number(record.kpiScore70)
+            : Number((((record?.kpiScore || 0) * 70) / 100).toFixed(1));
+        const bonusScore = Number(record?.totalBonusScore || 0);
+        const finalTotalScore = Number(Math.min(100, Math.round((totalScoreA + kpiScore70 + bonusScore) * 10) / 10).toFixed(1));
+        return { totalScoreA, kpiScore70, bonusScore, finalTotalScore };
     };
 
     const handleUpdatePl1bStateForUser = (userId, newState) => {
@@ -99,21 +135,84 @@ const TaskReportPage = () => {
         });
     };
 
-    const handleSelectAllMaxForUser = (userId) => {
+    const applyServerPl1bRecordToStore = (serverRec) => {
+        if (!serverRec) return;
+        const uid = serverRec.user?._id || serverRec.user;
+        if (!uid) return;
+        const key = getPl1bKeyForUser(uid);
+        const normalized = {
+            _id: serverRec._id,
+            scores: serverRec.scores || getDefaultPL1BState().scores,
+            notes: serverRec.notes || {},
+            selfRank: serverRec.selfRank || 'XS',
+            approvedRank: serverRec.approvedRank || '',
+            dob: serverRec.dob || serverRec.user?.birthDate || '',
+            partyRole: serverRec.partyRole || serverRec.user?.partyPosition || '',
+            unionRole: serverRec.unionRole || serverRec.user?.unionPosition || '',
+            totalScoreA: serverRec.totalScoreA,
+            kpiScore70: serverRec.kpiScore70,
+            bonusScore: serverRec.bonusScore,
+            finalTotalScore: serverRec.finalTotalScore,
+            approvedScore: serverRec.approvedScore ?? null,
+            authorityComment: serverRec.authorityComment || '',
+            status: serverRec.status || 'DRAFT',
+            submittedBy: serverRec.submittedBy || null,
+            submittedAt: serverRec.submittedAt || null,
+            approvedBy: serverRec.approvedBy || null,
+            approvedAt: serverRec.approvedAt || null,
+            history: Array.isArray(serverRec.history) ? serverRec.history : [],
+        };
+        setPl1bStore(prev => {
+            const updated = { ...prev, [key]: normalized };
+            try {
+                localStorage.setItem('nsg_pl1b_eval_store', JSON.stringify(updated));
+            } catch (e) {}
+            return updated;
+        });
+    };
+
+    const syncUserProfileInMemory = (profileSync) => {
+        if (!profileSync?.updated || !profileSync?.userProfile?._id) return;
+        const { _id, birthDate, partyPosition, unionPosition } = profileSync.userProfile;
+        setUsers(prev => prev.map(u => (
+            String(u._id) === String(_id)
+                ? { ...u, birthDate, partyPosition, unionPosition }
+                : u
+        )));
+        setCurrentUserObj(prev => (
+            prev && String(prev._id) === String(_id)
+                ? { ...prev, birthDate, partyPosition, unionPosition }
+                : prev
+        ));
+        setStatsData(prev => {
+            if (!prev || !Array.isArray(prev.leaderboard)) return prev;
+            return {
+                ...prev,
+                leaderboard: prev.leaderboard.map(rec => (
+                    String(rec.user?._id) === String(_id)
+                        ? { ...rec, user: { ...rec.user, birthDate, partyPosition, unionPosition } }
+                        : rec
+                )),
+            };
+        });
+    };
+
+    const handleSelectAllMaxForUser = (userId, baseState) => {
         const key = getPl1bKeyForUser(userId);
-        const current = pl1bStore[key] || getDefaultPL1BState();
+        const current = baseState || pl1bStore[key] || getDefaultPL1BState();
         const def = getDefaultPL1BState();
         handleUpdatePl1bStateForUser(userId, {
             ...current,
             scores: def.scores,
-            selfRank: 'XS'
+            selfRank: 'XS',
+            ...(canEditQualityRate ? { approvedRank: 'XS' } : {}),
         });
         message.success("Đã tích chọn tất cả Đảm bảo (Tối đa 30/30 điểm) cho Nhóm A!");
     };
 
-    const handleResetScoresForUser = (userId) => {
+    const handleResetScoresForUser = (userId, baseState) => {
         const key = getPl1bKeyForUser(userId);
-        const current = pl1bStore[key] || getDefaultPL1BState();
+        const current = baseState || pl1bStore[key] || getDefaultPL1BState();
         const zeroScores = {};
         getAllPL1BItems().forEach(it => {
             zeroScores[it.code] = 0;
@@ -121,9 +220,114 @@ const TaskReportPage = () => {
         handleUpdatePl1bStateForUser(userId, {
             ...current,
             scores: zeroScores,
-            selfRank: 'KHT'
+            selfRank: 'KHT',
+            ...(canEditQualityRate ? { approvedRank: 'KHT' } : {}),
         });
         message.info("Đã đặt lại điểm tự đánh giá Nhóm A về 0.");
+    };
+
+    const handleSaveOrSubmitPl1b = async (record, action = 'SUBMIT') => {
+        const userObj = record?.user || {};
+        const targetUserId = userObj._id;
+        if (!targetUserId) {
+            message.error("Không xác định được cán bộ/nhân viên.");
+            return;
+        }
+        const pState = getEffectivePl1bState(userObj, 0);
+        const { totalScoreA, kpiScore70, bonusScore, finalTotalScore } = computePl1bScoreSummary(record, pState);
+
+        setPl1bSubmitting(true);
+        try {
+            const payload = {
+                targetUserId,
+                periodType,
+                year: selectedYear,
+                quarter: periodType === 'QUARTER' ? selectedQuarter : null,
+                month: periodType === 'MONTH' ? selectedMonth : null,
+                scores: pState.scores || {},
+                notes: pState.notes || {},
+                selfRank: pState.selfRank || 'XS',
+                dob: pState.dob || '',
+                partyRole: pState.partyRole || '',
+                unionRole: pState.unionRole || '',
+                totalScoreA,
+                kpiScore70,
+                bonusScore,
+                finalTotalScore,
+                action,
+            };
+            const res = await saveOrSubmitPhuLuc1B(payload);
+            if (res?.success) {
+                applyServerPl1bRecordToStore(res.data);
+                syncUserProfileInMemory(res.profileSync);
+                if (res.profileSync?.updated) {
+                    message.success(
+                        `${res.message} (Đã tự động lưu bổ sung thông tin hồ sơ thành viên vào Quản lý người dùng)`
+                    );
+                } else {
+                    message.success(res.message || "Đã lưu Phụ lục 1B thành công!");
+                }
+            } else {
+                message.error(res?.message || "Không thể lưu Phụ lục 1B");
+            }
+        } catch (err) {
+            console.error("Lỗi lưu/gửi duyệt PL1B:", err);
+            message.error(err?.message || "Lỗi khi lưu / gửi duyệt Phụ lục 1B");
+        } finally {
+            setPl1bSubmitting(false);
+        }
+    };
+
+    const handleApprovePl1b = async (record) => {
+        const userObj = record?.user || {};
+        const targetUserId = userObj._id;
+        if (!targetUserId) {
+            message.error("Không xác định được cán bộ/nhân viên.");
+            return;
+        }
+        const pState = getEffectivePl1bState(userObj, 0);
+        const { totalScoreA, kpiScore70, bonusScore, finalTotalScore } = computePl1bScoreSummary(record, pState);
+
+        setPl1bApproving(true);
+        try {
+            const effectiveRank = pState.approvedRank || pState.selfRank || 'XS';
+            const payload = {
+                targetUserId,
+                periodType,
+                year: selectedYear,
+                quarter: periodType === 'QUARTER' ? selectedQuarter : null,
+                month: periodType === 'MONTH' ? selectedMonth : null,
+                scores: pState.scores || {},
+                notes: pState.notes || {},
+                selfRank: pState.selfRank || effectiveRank,
+                approvedRank: effectiveRank,
+                dob: pState.dob || '',
+                partyRole: pState.partyRole || '',
+                unionRole: pState.unionRole || '',
+                totalScoreA,
+                kpiScore70,
+                bonusScore,
+                finalTotalScore,
+                approvedScore:
+                    pState.approvedScore !== undefined && pState.approvedScore !== null && pState.approvedScore !== ''
+                        ? Number(pState.approvedScore)
+                        : finalTotalScore,
+                authorityComment: pState.authorityComment || '',
+            };
+            const res = await approvePhuLuc1B(payload);
+            if (res?.success) {
+                applyServerPl1bRecordToStore(res.data);
+                syncUserProfileInMemory(res.profileSync);
+                message.success(res.message || "Đã cập nhật thông tin và duyệt Phụ lục 1B thành công!");
+            } else {
+                message.error(res?.message || "Không thể duyệt Phụ lục 1B");
+            }
+        } catch (err) {
+            console.error("Lỗi duyệt PL1B:", err);
+            message.error(err?.message || "Lỗi khi duyệt Phụ lục 1B");
+        } finally {
+            setPl1bApproving(false);
+        }
     };
 
     const [periodType, setPeriodType] = useState('QUARTER'); // 'QUARTER' | 'MONTH' | 'YEAR'
@@ -360,9 +564,15 @@ const TaskReportPage = () => {
             if (selectedDept) params.departmentId = selectedDept;
             if (selectedUserId && selectedUserId !== 'ALL') params.userId = selectedUserId;
 
-            const res = await getKpiStats(params);
+            const [res, pl1bRes] = await Promise.all([
+                getKpiStats(params),
+                getPhuLuc1BRecords({ ...params, periodType }).catch(() => null),
+            ]);
             if (res && res.success) {
                 setStatsData(res.data);
+            }
+            if (pl1bRes && pl1bRes.success && Array.isArray(pl1bRes.data)) {
+                pl1bRes.data.forEach(item => applyServerPl1bRecordToStore(item));
             }
         } catch (err) {
             console.error("Lỗi lấy dữ liệu KPI:", err);
@@ -1402,8 +1612,7 @@ const TaskReportPage = () => {
             if (reportType === 'PL1B') {
                 if (recordsToRender.length === 1) {
                     const rec = recordsToRender[0];
-                    const key = getPl1bKeyForUser(rec.user?._id || selectedUserId);
-                    const pState = pl1bStore[key] || getDefaultPL1BState();
+                    const pState = getEffectivePl1bState(rec.user, selectedUserId);
                     addPhuLuc1BSheet(workbook, rec, pState, 'Mau_01B', { periodLabel });
                     const safe = removeVietnameseTones(rec.user?.name || '');
                     const fileName = `Mau_01B_BanTuDanhGia_${safe}_${periodType}_${selectedYear}.xlsx`;
@@ -1418,8 +1627,7 @@ const TaskReportPage = () => {
                     window.URL.revokeObjectURL(url);
                 } else {
                     recordsToRender.forEach((record, idx) => {
-                        const key = getPl1bKeyForUser(record.user?._id || idx);
-                        const pState = pl1bStore[key] || getDefaultPL1BState();
+                        const pState = getEffectivePl1bState(record.user, idx);
                         let sName = (record.user?.name || `NV_${idx + 1}`).replace(/[\\/?*[\]:]/g, '').trim().slice(0, 25);
                         addPhuLuc1BSheet(workbook, record, pState, sName, { periodLabel });
                     });
@@ -1769,8 +1977,8 @@ const TaskReportPage = () => {
                 : (String(user._id) === String(currentUserId) ? currentUserObj?.signature : null));
 
         if (reportType === 'PL1B') {
-            const key = getPl1bKeyForUser(user._id || recIdx);
-            const pState = pl1bStore[key] || getDefaultPL1BState();
+            const pState = getEffectivePl1bState(user, recIdx);
+            const isLockedForUser = pState?.status === 'APPROVED' && !canEditQualityRate;
             return (
                 <div 
                     key={user._id || recIdx}
@@ -1782,10 +1990,11 @@ const TaskReportPage = () => {
                         periodLabel={periodLabel}
                         pl1bState={pState}
                         onChangeState={(st) => handleUpdatePl1bStateForUser(user._id || recIdx, st)}
-                        onSelectAllMax={() => handleSelectAllMaxForUser(user._id || recIdx)}
-                        onResetScores={() => handleResetScoresForUser(user._id || recIdx)}
+                        onSelectAllMax={() => handleSelectAllMaxForUser(user._id || recIdx, pState)}
+                        onResetScores={() => handleResetScoresForUser(user._id || recIdx, pState)}
                         effectiveSignature={effectiveSignature}
                         isPrintView={false}
+                        isLockedForUser={isLockedForUser}
                     />
                 </div>
             );
@@ -2635,27 +2844,29 @@ const TaskReportPage = () => {
                             <div className="print:hidden w-full max-w-5xl mb-4">
                                 {(() => {
                                     const user = currentUserRecord.user || {};
-                                    const key = getPl1bKeyForUser(user._id || 0);
-                                    const pState = pl1bStore[key] || getDefaultPL1BState();
-                                    const scores = pState.scores || {};
-                                    let sumA = 0;
-                                    const allItems = getAllPL1BItems();
-                                    allItems.forEach(it => {
-                                        sumA += Number(scores[it.code] !== undefined ? scores[it.code] : it.maxScore);
-                                    });
-                                    const totalScoreA = Math.min(PL1B_MAX_SCORE_A, Math.round(sumA * 10) / 10);
-                                    const kpiScore70 = currentUserRecord.kpiScore70 !== undefined 
-                                        ? Number(currentUserRecord.kpiScore70) 
-                                        : Number((((currentUserRecord.kpiScore || 0) * 70) / 100).toFixed(1));
-                                    const bonusScore = Number(currentUserRecord.totalBonusScore || 0);
-                                    const finalTotalScore = Number(Math.min(100, Math.round((totalScoreA + kpiScore70 + bonusScore) * 10) / 10).toFixed(1));
+                                    const pState = getEffectivePl1bState(user, 0);
+                                    const { totalScoreA, kpiScore70, bonusScore, finalTotalScore } = computePl1bScoreSummary(currentUserRecord, pState);
+                                    const isLockedForUser = pState?.status === 'APPROVED' && !canEditQualityRate;
 
                                     return (
                                         <PhuLuc1BToolbar
                                             pl1bState={pState}
+                                            userRecord={currentUserRecord}
                                             onChangeState={(st) => handleUpdatePl1bStateForUser(user._id || 0, st)}
-                                            onSelectAllMax={() => handleSelectAllMaxForUser(user._id || 0)}
-                                            onResetScores={() => handleResetScoresForUser(user._id || 0)}
+                                            onSelectAllMax={() => handleSelectAllMaxForUser(user._id || 0, pState)}
+                                            onResetScores={() => handleResetScoresForUser(user._id || 0, pState)}
+                                            onSaveDraft={() => handleSaveOrSubmitPl1b(currentUserRecord, 'SAVE_DRAFT')}
+                                            onSubmitForApproval={() => handleSaveOrSubmitPl1b(currentUserRecord, 'SUBMIT')}
+                                            onApprove={() => handleApprovePl1b(currentUserRecord)}
+                                            onOpenHistory={() => setHistoryModalState({
+                                                open: true,
+                                                history: pState?.history || [],
+                                                userName: user?.name || '',
+                                            })}
+                                            canApprove={canEditQualityRate}
+                                            isLockedForUser={isLockedForUser}
+                                            submitting={pl1bSubmitting}
+                                            approving={pl1bApproving}
                                             totalScoreA={totalScoreA}
                                             kpiScore70={kpiScore70}
                                             bonusScore={bonusScore}
@@ -2686,6 +2897,14 @@ const TaskReportPage = () => {
                     </div>
                 )}
             </div>
+
+            {/* Modal Lịch sử thao tác Phụ lục 1B */}
+            <PhuLuc1BHistoryModal
+                open={historyModalState.open}
+                onClose={() => setHistoryModalState(prev => ({ ...prev, open: false }))}
+                history={historyModalState.history}
+                targetUserName={historyModalState.userName}
+            />
 
             {/* CSS Print & UI Styles */}
             <style dangerouslySetInnerHTML={{ __html: `

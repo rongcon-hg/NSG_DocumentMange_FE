@@ -254,6 +254,9 @@ const UserListPage = () => {
       name: user.name,
       email: user.email,
       mobile: user.mobile,
+      birthDate: user.birthDate || "",
+      partyPosition: user.partyPosition || "",
+      unionPosition: user.unionPosition || "",
       zaloId: user.zaloId || "",
       role: user.role,
       position: user.position?._id,
@@ -280,6 +283,9 @@ const UserListPage = () => {
         name: values.name,
         email: values.email,
         mobile: values.mobile,
+        birthDate: values.birthDate || "",
+        partyPosition: values.partyPosition || "",
+        unionPosition: values.unionPosition || "",
         zaloId: values.zaloId,
         role: values.role,
         position: values.position,
@@ -389,6 +395,9 @@ const UserListPage = () => {
         "Họ và tên": u.name || "",
         Email: u.email || "",
         "Số điện thoại": u.mobile || "",
+        "Ngày sinh": u.birthDate || "",
+        "Chức vụ Đảng": u.partyPosition || "",
+        "Chức vụ đoàn thể": u.unionPosition || "",
         "Đơn vị / Phòng ban": deptName,
         "Chức vụ": posName,
         "Vai trò": roleName,
@@ -403,6 +412,9 @@ const UserListPage = () => {
       { wch: 25 }, // Họ tên
       { wch: 28 }, // Email
       { wch: 15 }, // SĐT
+      { wch: 14 }, // Ngày sinh
+      { wch: 20 }, // Chức vụ Đảng
+      { wch: 22 }, // Chức vụ đoàn thể
       { wch: 28 }, // Đơn vị
       { wch: 20 }, // Chức vụ
       { wch: 18 }, // Vai trò
@@ -429,6 +441,9 @@ const UserListPage = () => {
         "Họ và tên (*)": "Nguyễn Văn A",
         "Email (*)": "nguyenvana@namsaigon.edu.vn",
         "Số điện thoại (*)": "0901234567",
+        "Ngày sinh": "15/08/1985",
+        "Chức vụ Đảng": "Đảng viên",
+        "Chức vụ đoàn thể": "Công đoàn viên",
         "Mật khẩu": "123456",
         "Đơn vị / Phòng ban (*)": sampleDept,
         "Chức vụ (*)": samplePos,
@@ -440,6 +455,9 @@ const UserListPage = () => {
         "Họ và tên (*)": "Trần Thị B",
         "Email (*)": "tranthib@namsaigon.edu.vn",
         "Số điện thoại (*)": "0912345678",
+        "Ngày sinh": "20/10/1992",
+        "Chức vụ Đảng": "",
+        "Chức vụ đoàn thể": "Công đoàn viên",
         "Mật khẩu": "123456",
         "Đơn vị / Phòng ban (*)": sampleDept2,
         "Chức vụ (*)": samplePos2,
@@ -454,6 +472,9 @@ const UserListPage = () => {
       { wch: 22 }, // Họ tên
       { wch: 30 }, // Email
       { wch: 16 }, // SĐT
+      { wch: 14 }, // Ngày sinh
+      { wch: 20 }, // Chức vụ Đảng
+      { wch: 22 }, // Chức vụ đoàn thể
       { wch: 14 }, // Mật khẩu
       { wch: 32 }, // Đơn vị
       { wch: 22 }, // Chức vụ
@@ -591,6 +612,9 @@ const UserListPage = () => {
           const name = getVal("ho va ten", "ho ten", "ten", "name");
           const email = getVal("email", "thu dien tu").toLowerCase();
           const mobile = getVal("so dien thoai", "sdt", "dien thoai", "mobile", "phone");
+          const birthDate = getVal("ngay sinh", "dob", "birth");
+          const partyPosition = getVal("chuc vu dang", "party");
+          const unionPosition = getVal("chuc vu doan the", "doan the", "union");
           const password = getVal("mat khau", "password") || "123456";
           const deptRaw = getVal("don vi", "phong ban", "khoa", "department");
           const posRaw = getVal("chuc vu", "position");
@@ -642,6 +666,9 @@ const UserListPage = () => {
             name,
             email,
             mobile,
+            birthDate,
+            partyPosition,
+            unionPosition,
             password,
             department: matchedDept ? matchedDept._id : null,
             departmentName: matchedDept ? matchedDept.name : deptRaw,
@@ -681,6 +708,9 @@ const UserListPage = () => {
         name: u.name,
         email: u.email,
         mobile: u.mobile,
+        birthDate: u.birthDate || "",
+        partyPosition: u.partyPosition || "",
+        unionPosition: u.unionPosition || "",
         password: u.password,
         department: u.department,
         position: u.position,
@@ -843,6 +873,27 @@ const UserListPage = () => {
     { title: "Họ tên", dataIndex: "name", key: "name" },
     { title: "Email", dataIndex: "email", key: "email", render: (email) => email || "Chưa có" },
     { title: "Số Điện Thoại", dataIndex: "mobile", key: "mobile" },
+    {
+      title: "Ngày sinh",
+      dataIndex: "birthDate",
+      key: "birthDate",
+      width: 115,
+      render: (val) => val || <span className="text-gray-400 italic">Chưa có</span>,
+    },
+    {
+      title: "Chức vụ Đảng",
+      dataIndex: "partyPosition",
+      key: "partyPosition",
+      width: 145,
+      render: (val) => val || <span className="text-gray-400 italic">Chưa có</span>,
+    },
+    {
+      title: "Chức vụ đoàn thể",
+      dataIndex: "unionPosition",
+      key: "unionPosition",
+      width: 155,
+      render: (val) => val || <span className="text-gray-400 italic">Chưa có</span>,
+    },
     {
       title: "Chức vụ",
       dataIndex: ["position", "positionName"],
@@ -1132,6 +1183,17 @@ const UserListPage = () => {
           <Form.Item name="mobile" label="Số Điện Thoại">
             <Input />
           </Form.Item>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Form.Item name="birthDate" label="Ngày sinh">
+              <Input placeholder="DD/MM/YYYY" />
+            </Form.Item>
+            <Form.Item name="partyPosition" label="Chức vụ Đảng">
+              <Input placeholder="VD: Đảng viên, Bí thư..." />
+            </Form.Item>
+            <Form.Item name="unionPosition" label="Chức vụ đoàn thể">
+              <Input placeholder="VD: Công đoàn viên..." />
+            </Form.Item>
+          </div>
           <Form.Item 
             name="zaloId" 
             label="Zalo User ID (Liên kết Zalo OA)"
