@@ -1331,11 +1331,18 @@ const KpiDashboard = () => {
                                                 </div>
                                             )}
                                             {task.subtaskInfo && (
-                                                <div className="mt-1.5 px-2.5 py-1 bg-blue-50/90 border border-blue-200 rounded text-xs text-blue-900 flex items-center justify-between">
-                                                    <span>📌 Việc con đảm nhiệm: <b>{task.subtaskInfo.title}</b></span>
-                                                    <Tag color={task.subtaskInfo.status === 'DONE' ? 'green' : 'blue'} className="mr-0 text-[10px] font-semibold">
-                                                        {task.subtaskInfo.status === 'DONE' ? 'Đã hoàn thành' : 'Đang làm'}
-                                                    </Tag>
+                                                <div className="mt-1.5 px-2.5 py-1 bg-blue-50/90 border border-blue-200 rounded text-xs text-blue-900 space-y-1">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span>📌 Việc con đảm nhiệm: <b>{task.subtaskInfo.title}</b></span>
+                                                        <Tag color={task.subtaskInfo.status === 'DONE' ? 'green' : task.subtaskInfo.status === 'IN_PROGRESS' ? 'blue' : 'default'} className="mr-0 text-[10px] font-semibold">
+                                                            {task.subtaskInfo.status === 'DONE' ? 'Đã hoàn thành' : task.subtaskInfo.status === 'IN_PROGRESS' ? 'Đang làm' : 'Chưa làm'}
+                                                        </Tag>
+                                                    </div>
+                                                    {task.subtaskInfo.resultReport && (
+                                                        <div className="text-[11px] text-emerald-800 bg-white/80 px-2 py-0.5 rounded border border-blue-100">
+                                                            <b>Báo cáo KQ:</b> {task.subtaskInfo.resultReport}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )}
                                             <div className="text-xs text-gray-500 mt-1.5 flex flex-wrap gap-x-4 gap-y-1">

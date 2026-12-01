@@ -356,7 +356,7 @@ const SchedulePage = () => {
     // --- SUBTASK STATES & HANDLERS ---
     const [showAddSubtaskForm, setShowAddSubtaskForm] = useState(false);
     const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
-    const [newSubtaskAssignee, setNewSubtaskAssignee] = useState(null);
+    const [newSubtaskAssignees, setNewSubtaskAssignees] = useState([]);
     const [newSubtaskEndDate, setNewSubtaskEndDate] = useState(null);
     const [isSubmittingSubtask, setIsSubmittingSubtask] = useState(false);
 
@@ -364,11 +364,53 @@ const SchedulePage = () => {
     const [subtaskToEdit, setSubtaskToEdit] = useState(null);
     const [editSubtaskForm] = Form.useForm();
 
+    // Báo cáo kết quả hoàn thành riêng từng người trong việc con & xem lịch sử việc con
+    const [isSubtaskReportModalVisible, setIsSubtaskReportModalVisible] = useState(false);
+    const [subtaskReportTarget, setSubtaskReportTarget] = useState(null);
+    const [subtaskReportStatus, setSubtaskReportStatus] = useState('DONE');
+    const [subtaskReportText, setSubtaskReportText] = useState('');
+    const [expandedSubtaskHistoryIds, setExpandedSubtaskHistoryIds] = useState([]);
+
     // Subtasks khi Tạo / Sửa trong Modal Form
     const [formSubtasks, setFormSubtasks] = useState([]);
     const [tempSubtaskTitle, setTempSubtaskTitle] = useState('');
-    const [tempSubtaskAssignee, setTempSubtaskAssignee] = useState(null);
+    const [tempSubtaskAssignees, setTempSubtaskAssignees] = useState([]);
     const [tempSubtaskEndDate, setTempSubtaskEndDate] = useState(null);
+    const [expandedFormSubtaskIdx, setExpandedFormSubtaskIdx] = useState(null);
+
+    // Helper: Lấy danh sách người thực hiện của 1 công việc con (hỗ trợ cả field cũ assignee và mới assignees)
+    const getSubtaskAssigneesList = (subtask) => {
+        if (!subtask) return [];
+        const map = new Map();
+        if (Array.isArray(subtask.assignees)) {
+            subtask.assignees.forEach(a => {
+                if (a) {
+                    const id = String(a._id || a);
+                    if (!map.has(id)) map.set(id, a);
+                }
+            });
+        }
+        if (subtask.assignee) {
+            const id = String(subtask.assignee._id || subtask.assignee);
+            if (!map.has(id)) map.set(id, subtask.assignee);
+        }
+        return Array.from(map.values());
+    };
+
+    const isUserAssignedToSubtask = (subtask, targetUid) => {
+        if (!subtask || !targetUid) return false;
+        const tStr = String(targetUid);
+        return getSubtaskAssigneesList(subtask).some(a => String(a._id || a) === tStr);
+    };
+
+    const getSubtaskMemberEntry = (subtask, targetUid) => {
+        if (!subtask || !targetUid) return null;
+        const tStr = String(targetUid);
+        if (Array.isArray(subtask.assigneeStatuses)) {
+            return subtask.assigneeStatuses.find(s => String(s.user?._id || s.user) === tStr) || null;
+        }
+        return null;
+    };
 
     const getSubtaskStats = (task) => {
         if (!task || !task.subtasks || !Array.isArray(task.subtasks) || task.subtasks.length === 0) {
@@ -390,11 +432,27 @@ const SchedulePage = () => {
     }, [selectedTask, userId, userRole]);
 
     const handleToggleSubtaskStatus = async (task, subtask) => {
-        const newStatus = subtask.status === 'DONE' ? 'TODO' : 'DONE';
+        const subAssignees = getSubtaskAssigneesList(subtask);
+        const isMultiSub = subAssignees.length > 1;
+        const myEntry = getSubtaskMemberEntry(subtask, userId);
+        const isMeAssigned = isUserAssignedToSubtask(subtask, userId);
+
+        let payload = {};
+        if (isMultiSub && isMeAssigned && !canManageSubtasks) {
+            const curMySt = myEntry?.status || (subtask.status === 'DONE' ? 'DONE' : 'TODO');
+            payload = { myStatus: curMySt === 'DONE' ? 'TODO' : 'DONE' };
+        } else if (isMultiSub && canManageSubtasks) {
+            const newStatus = subtask.status === 'DONE' ? 'TODO' : 'DONE';
+            payload = newStatus === 'DONE' ? { confirmAllDone: true } : { status: 'TODO' };
+        } else {
+            const newStatus = subtask.status === 'DONE' ? 'TODO' : 'DONE';
+            payload = { status: newStatus };
+        }
+
         try {
-            const res = await updateSubtask(task._id, subtask._id, { status: newStatus });
+            const res = await updateSubtask(task._id, subtask._id, payload);
             if (res.success) {
-                message.success(`Đã chuyển công việc con sang "${newStatus === 'DONE' ? 'Hoàn thành' : 'Chưa làm'}"`);
+                message.success("Đã cập nhật trạng thái công việc con!");
                 setSelectedTask(res.data);
                 setTasks(prev => prev.map(t => t._id === task._id ? res.data : t));
                 if (refetchNotificationCounts) refetchNotificationCounts();
@@ -406,7 +464,15 @@ const SchedulePage = () => {
 
     const handleChangeSubtaskStatus = async (task, subtask, newStatus) => {
         try {
-            const res = await updateSubtask(task._id, subtask._id, { status: newStatus });
+            const subAssignees = getSubtaskAssigneesList(subtask);
+            const isMultiSub = subAssignees.length > 1;
+            const payload = (isMultiSub && canManageSubtasks && newStatus === 'DONE')
+                ? { confirmAllDone: true }
+                : (isMultiSub && !canManageSubtasks)
+                ? { myStatus: newStatus }
+                : { status: newStatus };
+
+            const res = await updateSubtask(task._id, subtask._id, payload);
             if (res.success) {
                 message.success("Cập nhật trạng thái việc con thành công");
                 setSelectedTask(res.data);
@@ -418,12 +484,125 @@ const SchedulePage = () => {
         }
     };
 
+    const handleQuickChangeSubtaskMemberStatus = async (task, subtask, memberUserId, newStatus) => {
+        try {
+            const res = await updateSubtask(task._id, subtask._id, {
+                targetUserId: String(memberUserId?._id || memberUserId),
+                myStatus: newStatus
+            });
+            if (res.success) {
+                message.success(`Đã cập nhật tiến độ thành viên trong việc con sang "${newStatus === 'DONE' ? 'Hoàn thành' : newStatus === 'IN_PROGRESS' ? 'Đang làm' : 'Chưa làm'}"`);
+                setSelectedTask(res.data);
+                setTasks(prev => prev.map(t => t._id === task._id ? res.data : t));
+                if (refetchNotificationCounts) refetchNotificationCounts();
+            }
+        } catch (error) {
+            message.error(error.response?.data?.message || "Lỗi cập nhật tiến độ thành viên việc con");
+        }
+    };
+
+    const handleConfirmAllSubtaskMembersDone = async (task, subtask) => {
+        try {
+            const res = await updateSubtask(task._id, subtask._id, { confirmAllDone: true });
+            if (res.success) {
+                message.success("Đã xác nhận hoàn thành công việc con cho tất cả thành viên!");
+                setSelectedTask(res.data);
+                setTasks(prev => prev.map(t => t._id === task._id ? res.data : t));
+                if (refetchNotificationCounts) refetchNotificationCounts();
+            }
+        } catch (error) {
+            message.error(error.response?.data?.message || "Lỗi xác nhận hoàn thành việc con");
+        }
+    };
+
+    const handleOpenSubtaskReportModal = (task, subtask, memberUserId, memberName) => {
+        if (subtask) {
+            const entry = getSubtaskMemberEntry(subtask, memberUserId);
+            const curSt = entry?.status || (subtask.status === 'DONE' ? 'DONE' : 'TODO');
+            setSubtaskReportTarget({ task, subtask, targetUserId: String(memberUserId), memberName });
+            setSubtaskReportStatus(curSt === 'TODO' ? 'DONE' : curSt);
+            setSubtaskReportText(entry?.resultReport || '');
+        } else {
+            const entry = (task.assigneeStatuses || []).find(s => String(s.user?._id || s.user) === String(memberUserId));
+            const curSt = entry?.status || (task.status === 'DONE' ? 'DONE' : 'TODO');
+            setSubtaskReportTarget({ task, subtask: null, targetUserId: String(memberUserId), memberName });
+            setSubtaskReportStatus(curSt === 'TODO' ? 'DONE' : curSt);
+            setSubtaskReportText(entry?.resultReport || '');
+        }
+        setIsSubtaskReportModalVisible(true);
+    };
+
+    const handleSaveSubtaskMemberReport = async () => {
+        if (!subtaskReportTarget) return;
+        setIsSubmittingSubtask(true);
+        try {
+            const { task, subtask, targetUserId } = subtaskReportTarget;
+            if (subtask) {
+                const res = await updateSubtask(task._id, subtask._id, {
+                    targetUserId,
+                    myStatus: subtaskReportStatus,
+                    myResultReport: subtaskReportText.trim()
+                });
+                if (res.success) {
+                    message.success("Đã lưu báo cáo kết quả công việc con!");
+                    setIsSubtaskReportModalVisible(false);
+                    setSelectedTask(res.data);
+                    setTasks(prev => prev.map(t => t._id === task._id ? res.data : t));
+                    if (refetchNotificationCounts) refetchNotificationCounts();
+                }
+            } else {
+                const currentList = Array.isArray(task.assigneeStatuses) ? task.assigneeStatuses.map(s => ({
+                    user: String(s.user?._id || s.user),
+                    status: s.status,
+                    resultReport: s.resultReport || '',
+                    completedAt: s.completedAt,
+                    updatedAt: s.updatedAt
+                })) : [];
+                const idx = currentList.findIndex(s => s.user === targetUserId);
+                const now = new Date();
+                if (idx >= 0) {
+                    currentList[idx] = {
+                        ...currentList[idx],
+                        user: targetUserId,
+                        status: subtaskReportStatus,
+                        resultReport: subtaskReportText.trim(),
+                        completedAt: subtaskReportStatus === 'DONE' ? (currentList[idx].completedAt || now) : null,
+                        updatedAt: now
+                    };
+                } else {
+                    currentList.push({
+                        user: targetUserId,
+                        status: subtaskReportStatus,
+                        resultReport: subtaskReportText.trim(),
+                        completedAt: subtaskReportStatus === 'DONE' ? now : null,
+                        updatedAt: now
+                    });
+                }
+                const formData = new FormData();
+                formData.append('assigneeStatuses', JSON.stringify(currentList));
+                const res = await updateTask(task._id, formData);
+                if (res?.data) {
+                    message.success("Đã lưu báo cáo kết quả hoàn thành riêng!");
+                    setIsSubtaskReportModalVisible(false);
+                    setSelectedTask(res.data);
+                    setTasks(prev => prev.map(t => t._id === task._id ? res.data : t));
+                    if (refetchNotificationCounts) refetchNotificationCounts();
+                }
+            }
+        } catch (error) {
+            message.error(error.response?.data?.message || "Lỗi lưu báo cáo kết quả");
+        } finally {
+            setIsSubmittingSubtask(false);
+        }
+    };
+
     const handleQuickChangeAssigneeStatus = async (task, assigneeUserId, newStatus) => {
         try {
             const targetId = String(assigneeUserId?._id || assigneeUserId);
             const currentList = Array.isArray(task.assigneeStatuses) ? task.assigneeStatuses.map(s => ({
                 user: String(s.user?._id || s.user),
                 status: s.status,
+                resultReport: s.resultReport || '',
                 completedAt: s.completedAt,
                 updatedAt: s.updatedAt
             })) : [];
@@ -470,9 +649,11 @@ const SchedulePage = () => {
         }
         setIsSubmittingSubtask(true);
         try {
+            const cleanAssignees = Array.isArray(newSubtaskAssignees) ? newSubtaskAssignees.filter(Boolean) : [];
             const payload = {
                 title: newSubtaskTitle.trim(),
-                assignee: newSubtaskAssignee || null,
+                assignees: cleanAssignees,
+                assignee: cleanAssignees[0] || null,
                 endDate: newSubtaskEndDate ? newSubtaskEndDate.toDate() : null,
                 status: 'TODO'
             };
@@ -482,7 +663,7 @@ const SchedulePage = () => {
                 setSelectedTask(res.data);
                 setTasks(prev => prev.map(t => t._id === task._id ? res.data : t));
                 setNewSubtaskTitle('');
-                setNewSubtaskAssignee(null);
+                setNewSubtaskAssignees([]);
                 setNewSubtaskEndDate(null);
                 setShowAddSubtaskForm(false);
             }
@@ -508,9 +689,10 @@ const SchedulePage = () => {
 
     const handleOpenEditSubtask = (task, subtask) => {
         setSubtaskToEdit({ task, subtask });
+        const subAssignees = getSubtaskAssigneesList(subtask).map(a => String(a._id || a));
         editSubtaskForm.setFieldsValue({
             title: subtask.title,
-            assignee: subtask.assignee?._id || subtask.assignee || null,
+            assignees: subAssignees,
             endDate: subtask.endDate ? dayjs(subtask.endDate) : null,
             status: subtask.status || 'TODO'
         });
@@ -521,9 +703,11 @@ const SchedulePage = () => {
         try {
             const values = await editSubtaskForm.validateFields();
             setIsSubmittingSubtask(true);
+            const cleanAssignees = Array.isArray(values.assignees) ? values.assignees.filter(Boolean) : [];
             const res = await updateSubtask(subtaskToEdit.task._id, subtaskToEdit.subtask._id, {
                 title: values.title.trim(),
-                assignee: values.assignee || null,
+                assignees: cleanAssignees,
+                assignee: cleanAssignees[0] || null,
                 endDate: values.endDate ? values.endDate.toDate() : null,
                 status: values.status
             });
@@ -544,8 +728,9 @@ const SchedulePage = () => {
         setSelectedTask(task);
         setShowAddSubtaskForm(false);
         setNewSubtaskTitle('');
-        setNewSubtaskAssignee(null);
+        setNewSubtaskAssignees([]);
         setNewSubtaskEndDate(null);
+        setExpandedSubtaskHistoryIds([]);
         setIsDetailsVisible(true);
     };
 
@@ -728,7 +913,9 @@ const SchedulePage = () => {
             const taskMembers = [
                 ...(Array.isArray(editingTask.assignees) ? editingTask.assignees : []),
                 ...(Array.isArray(editingTask.collaborators) ? editingTask.collaborators : []),
-                ...(Array.isArray(editingTask.subtasks) ? editingTask.subtasks.map(s => s?.assignee).filter(Boolean) : []),
+                ...(Array.isArray(editingTask.subtasks)
+                    ? editingTask.subtasks.flatMap(s => getSubtaskAssigneesList(s))
+                    : []),
                 ...(editingTask.createdBy ? [editingTask.createdBy] : [])
             ];
 
@@ -1395,12 +1582,19 @@ const SchedulePage = () => {
                             const subDate = segs[2] || "";
 
                             if (subTitle) {
-                                const subUser = findUserByEmailOrName(subEmail);
+                                const rawEmails = subEmail ? subEmail.split(",").map(e => e.trim()).filter(Boolean) : [];
+                                const subUsers = rawEmails.map(e => findUserByEmailOrName(e)).filter(Boolean);
+                                const subAssigneesIds = subUsers.length > 0
+                                    ? subUsers.map(u => u._id)
+                                    : (assigneeIds[0] ? [assigneeIds[0]] : []);
                                 const subEnd = parseDateStr(subDate);
                                 parsedSubtasks.push({
                                     title: subTitle,
-                                    assignee: subUser ? subUser._id : (assigneeIds[0] || null),
-                                    assigneeName: subUser ? subUser.name : (assigneeNames[0] || "Người thực hiện"),
+                                    assignee: subAssigneesIds[0] || null,
+                                    assignees: subAssigneesIds,
+                                    assigneeName: subUsers.length > 0
+                                        ? subUsers.map(u => u.name).join(", ")
+                                        : (assigneeNames[0] || "Người thực hiện"),
                                     endDate: subEnd ? subEnd.toDate() : finalEnd.toDate(),
                                     status: "TODO"
                                 });
@@ -1518,8 +1712,9 @@ const SchedulePage = () => {
         setFormSubtasks([]);
         setFormAssigneeStatuses(defaultAssigneeId ? [{ user: defaultAssigneeId, status: 'TODO' }] : []);
         setTempSubtaskTitle('');
-        setTempSubtaskAssignee(null);
+        setTempSubtaskAssignees([]);
         setTempSubtaskEndDate(null);
+        setExpandedFormSubtaskIdx(null);
         setEditingTask(null);
 
         // Hỗ trợ tự động điền dữ liệu khi người dùng bấm "Tạo công việc từ tóm tắt AI" hoặc "Giao việc từ văn bản"
@@ -1586,7 +1781,27 @@ const SchedulePage = () => {
             missingAttachmentReason: cleanMissingAttachmentReason(task.missingAttachmentReason)
         });
         setFileList([]);
-        setFormSubtasks(task.subtasks ? JSON.parse(JSON.stringify(task.subtasks)) : []);
+        const normalizedFormSubs = (task.subtasks ? JSON.parse(JSON.stringify(task.subtasks)) : []).map(st => {
+            const subAssignees = getSubtaskAssigneesList(st);
+            const subAssigneeIds = subAssignees.map(a => String(a._id || a));
+            const existingSubStatuses = Array.isArray(st.assigneeStatuses) ? st.assigneeStatuses : [];
+            const builtSubStatuses = subAssigneeIds.map(uId => {
+                const found = existingSubStatuses.find(s => String(s.user?._id || s.user || '') === uId);
+                return {
+                    user: uId,
+                    status: found ? found.status : (st.status === 'DONE' ? 'DONE' : 'TODO'),
+                    resultReport: found?.resultReport || '',
+                    completedAt: found?.completedAt || (st.status === 'DONE' ? st.completedAt : null)
+                };
+            });
+            return {
+                ...st,
+                assignees: subAssignees,
+                assignee: subAssignees[0] || null,
+                assigneeStatuses: builtSubStatuses
+            };
+        });
+        setFormSubtasks(normalizedFormSubs);
         
         // Chuẩn bị danh sách trạng thái từng người thực hiện (assigneeStatuses)
         const taskAssignees = (task.assignees || []).map(a => (a._id || a).toString());
@@ -1602,8 +1817,9 @@ const SchedulePage = () => {
         setFormAssigneeStatuses(builtAssigneeStatuses);
 
         setTempSubtaskTitle('');
-        setTempSubtaskAssignee(null);
+        setTempSubtaskAssignees([]);
         setTempSubtaskEndDate(null);
+        setExpandedFormSubtaskIdx(null);
         setIsModalVisible(true);
     };
 
@@ -1665,10 +1881,26 @@ const SchedulePage = () => {
             if (missingReasonVal && values.status === 'DONE') {
                 formData.append("missingAttachmentReason", missingReasonVal);
             }
-            const cleanedSubtasks = formSubtasks.map(s => ({
-                ...s,
-                assignee: s.assignee ? (s.assignee._id || s.assignee) : null
-            }));
+            const cleanedSubtasks = formSubtasks.map(s => {
+                const subAssignees = getSubtaskAssigneesList(s).map(a => String(a._id || a));
+                const cleanedSubStatuses = Array.isArray(s.assigneeStatuses)
+                    ? s.assigneeStatuses
+                        .filter(st => subAssignees.includes(String(st.user?._id || st.user)))
+                        .map(st => ({
+                            user: String(st.user?._id || st.user),
+                            status: st.status || 'TODO',
+                            resultReport: st.resultReport || '',
+                            completedAt: st.completedAt || null,
+                            updatedAt: st.updatedAt || new Date()
+                        }))
+                    : [];
+                return {
+                    ...s,
+                    assignee: subAssignees[0] || null,
+                    assignees: subAssignees,
+                    assigneeStatuses: cleanedSubStatuses
+                };
+            });
             formData.append("subtasks", JSON.stringify(cleanedSubtasks));
             
             let startDateObj = values.dates[0].clone();
@@ -1893,7 +2125,7 @@ const SchedulePage = () => {
                 const isCreator = creatorId === uIdStr;
                 const isAssignee = task.assignees?.some(a => String(a._id || a) === uIdStr);
                 const isCollab = task.collaborators?.some(c => String(c._id || c) === uIdStr);
-                const isSubtaskAssignee = task.subtasks?.some(s => String(s.assignee?._id || s.assignee) === uIdStr);
+                const isSubtaskAssignee = task.subtasks?.some(s => isUserAssignedToSubtask(s, uIdStr));
                 match = match && (isCreator || isAssignee || isCollab || isSubtaskAssignee);
             }
             if (filterStatus && filterStatus !== 'ALL') {
@@ -1908,7 +2140,7 @@ const SchedulePage = () => {
                 match = match && (
                     task.assignees?.some(a => (a._id || a) === filterAssignee) ||
                     task.collaborators?.some(c => (c._id || c) === filterAssignee) ||
-                    task.subtasks?.some(s => (s.assignee?._id || s.assignee) === filterAssignee) ||
+                    task.subtasks?.some(s => isUserAssignedToSubtask(s, filterAssignee)) ||
                     ((!task.assignees || task.assignees.length === 0) && (task.createdBy?._id || task.createdBy) === filterAssignee)
                 );
             }
@@ -2205,7 +2437,7 @@ const SchedulePage = () => {
                             const stats = getSubtaskStats(record);
                             if (!stats) return null;
                             const isAllDone = stats.done === stats.total;
-                            const mySubtasks = record.subtasks.filter(s => (s.assignee?._id || s.assignee) === userId);
+                            const mySubtasks = record.subtasks.filter(s => isUserAssignedToSubtask(s, userId));
                             const displaySubtasks = mySubtasks.length > 0 
                                 ? mySubtasks 
                                 : (record.subtasks.length <= 2 ? record.subtasks : record.subtasks.slice(0, 2));
@@ -2227,22 +2459,31 @@ const SchedulePage = () => {
                                     </div>
                                     {displaySubtasks.length > 0 && (
                                         <div className="text-[11px] text-blue-700 bg-blue-50/90 px-1.5 py-0.5 rounded border border-blue-100">
-                                            {displaySubtasks.map((ms, mIdx) => (
+                                            {displaySubtasks.map((ms, mIdx) => {
+                                                const subUsers = getSubtaskAssigneesList(ms);
+                                                const subNamesStr = subUsers.map(u => {
+                                                    const uObj = typeof u === 'object' && u.name ? u : users.find(usr => String(usr._id) === String(u));
+                                                    return uObj?.name ? uObj.name.split(' ').pop() : '';
+                                                }).filter(Boolean).join(', ');
+                                                const mySubEntry = mySubtasks.length > 0 ? getSubtaskMemberEntry(ms, userId) : null;
+                                                const effSubStatus = mySubEntry?.status || ms.status;
+                                                return (
                                                 <div key={ms._id || mIdx} className="flex items-center justify-between gap-1">
                                                     <span className="truncate max-w-[190px]" title={ms.title}>
-                                                        📌 {ms.title} {mySubtasks.length === 0 && ms.assignee?.name ? `(${ms.assignee.name.split(' ').pop()})` : ''}
+                                                        📌 {ms.title} {mySubtasks.length === 0 && subNamesStr ? `(${subNamesStr})` : ''}
                                                     </span>
                                                     <span className={
-                                                        ms.status === 'DONE' 
+                                                        effSubStatus === 'DONE' 
                                                             ? 'text-emerald-600 font-semibold text-[10px]' 
-                                                            : ms.status === 'IN_PROGRESS' 
+                                                            : effSubStatus === 'IN_PROGRESS' 
                                                             ? 'text-blue-600 font-semibold text-[10px]' 
                                                             : 'text-amber-600 font-medium text-[10px]'
                                                     }>
-                                                        {ms.status === 'DONE' ? '✓ Xong' : ms.status === 'IN_PROGRESS' ? 'Đang làm' : 'Chưa làm'}
+                                                        {effSubStatus === 'DONE' ? '✓ Xong' : effSubStatus === 'IN_PROGRESS' ? 'Đang làm' : 'Chưa làm'}
                                                     </span>
                                                 </div>
-                                            ))}
+                                                );
+                                            })}
                                             {mySubtasks.length === 0 && record.subtasks.length > 2 && (
                                                 <div className="text-[10px] text-slate-400 italic text-right">
                                                     + còn {record.subtasks.length - 2} việc con khác
@@ -2336,15 +2577,15 @@ const SchedulePage = () => {
                 const collabList = [...(record.collaborators || [])];
                 if (record.subtasks && Array.isArray(record.subtasks)) {
                     record.subtasks.forEach(s => {
-                        if (s.assignee) {
-                            const sId = (s.assignee._id || s.assignee).toString();
+                        getSubtaskAssigneesList(s).forEach(subAss => {
+                            const sId = (subAss._id || subAss).toString();
                             const exists = collabList.some(c => (c._id || c).toString() === sId);
                             const isMain = record.assignees?.some(a => (a._id || a).toString() === sId);
                             if (!exists && !isMain) {
-                                const userObj = typeof s.assignee === 'object' && s.assignee.name ? s.assignee : users.find(u => u._id?.toString() === sId);
+                                const userObj = typeof subAss === 'object' && subAss.name ? subAss : users.find(u => u._id?.toString() === sId);
                                 if (userObj) collabList.push(userObj);
                             }
-                        }
+                        });
                     });
                 }
                 return (
@@ -2889,15 +3130,15 @@ const SchedulePage = () => {
                                                         const collabList = [...(task.collaborators || [])];
                                                         if (task.subtasks && Array.isArray(task.subtasks)) {
                                                             task.subtasks.forEach(s => {
-                                                                if (s.assignee) {
-                                                                    const sId = (s.assignee._id || s.assignee).toString();
+                                                                getSubtaskAssigneesList(s).forEach(subAss => {
+                                                                    const sId = (subAss._id || subAss).toString();
                                                                     const exists = collabList.some(c => (c._id || c).toString() === sId);
                                                                     const isMain = assigneesList.some(a => (a._id || a).toString() === sId);
                                                                     if (!exists && !isMain) {
-                                                                        const uObj = typeof s.assignee === 'object' && s.assignee.name ? s.assignee : users.find(u => u._id?.toString() === sId);
+                                                                        const uObj = typeof subAss === 'object' && subAss.name ? subAss : users.find(u => u._id?.toString() === sId);
                                                                         if (uObj) collabList.push(uObj);
                                                                     }
-                                                                }
+                                                                });
                                                             });
                                                         }
                                                         return collabList.map((c, cIdx) => {
@@ -2916,7 +3157,7 @@ const SchedulePage = () => {
                                             const stats = getSubtaskStats(task);
                                             if (!stats) return null;
                                             const isAllDone = stats.done === stats.total;
-                                            const mySubtasks = task.subtasks.filter(s => (s.assignee?._id || s.assignee) === userId);
+                                            const mySubtasks = task.subtasks.filter(s => isUserAssignedToSubtask(s, userId));
                                             const displaySubtasks = mySubtasks.length > 0 
                                                 ? mySubtasks 
                                                 : (task.subtasks.length <= 2 ? task.subtasks : task.subtasks.slice(0, 2));
@@ -2943,22 +3184,26 @@ const SchedulePage = () => {
                                                     </div>
                                                     {displaySubtasks.length > 0 && (
                                                         <div className="mt-1 space-y-0.5">
-                                                            {displaySubtasks.map((ms, mIdx) => (
+                                                            {displaySubtasks.map((ms, mIdx) => {
+                                                                const myEntry = mySubtasks.length > 0 ? getSubtaskMemberEntry(ms, userId) : null;
+                                                                const effStatus = myEntry?.status || ms.status;
+                                                                return (
                                                                 <div key={ms._id || mIdx} className="text-[10px] text-blue-700 bg-blue-50/80 px-1.5 py-0.5 rounded flex items-center justify-between border border-blue-100">
                                                                     <span className="truncate max-w-[160px]" title={ms.title}>
                                                                         📌 {mySubtasks.length > 0 ? `Việc của bạn: ${ms.title}` : ms.title}
                                                                     </span>
                                                                     <span className={
-                                                                        ms.status === 'DONE' 
+                                                                        effStatus === 'DONE' 
                                                                             ? 'text-emerald-600 font-semibold' 
-                                                                            : ms.status === 'IN_PROGRESS' 
+                                                                            : effStatus === 'IN_PROGRESS' 
                                                                             ? 'text-blue-600 font-semibold' 
                                                                             : 'text-amber-600 font-medium'
                                                                     }>
-                                                                        {ms.status === 'DONE' ? '✓ Xong' : ms.status === 'IN_PROGRESS' ? 'Đang làm' : 'Chưa làm'}
+                                                                        {effStatus === 'DONE' ? '✓ Xong' : effStatus === 'IN_PROGRESS' ? 'Đang làm' : 'Chưa làm'}
                                                                     </span>
                                                                 </div>
-                                                            ))}
+                                                                );
+                                                            })}
                                                         </div>
                                                     )}
                                                 </div>
@@ -4027,7 +4272,7 @@ const SchedulePage = () => {
                                     {editingTask?.status !== 'DONE' && (
                                         <div className="space-y-2 mb-3">
                                             <Row gutter={[8, 8]}>
-                                                <Col xs={24} sm={10}>
+                                                <Col xs={24} sm={9}>
                                                     <Input 
                                                         placeholder="Tiêu đề việc con..." 
                                                         value={tempSubtaskTitle}
@@ -4035,31 +4280,40 @@ const SchedulePage = () => {
                                                         onPressEnter={(e) => {
                                                             e.preventDefault();
                                                             if (tempSubtaskTitle.trim()) {
+                                                                const selectedIds = Array.isArray(tempSubtaskAssignees) ? tempSubtaskAssignees.filter(Boolean) : [];
+                                                                const selectedUsers = selectedIds.map(id => {
+                                                                    const u = users.find(usr => String(usr._id) === String(id));
+                                                                    return u ? { _id: u._id, name: u.name, email: u.email } : id;
+                                                                });
                                                                 setFormSubtasks(prev => [
                                                                     ...prev, 
                                                                     {
                                                                         title: tempSubtaskTitle.trim(),
-                                                                        assignee: tempSubtaskAssignee || null,
+                                                                        assignee: selectedUsers[0] || null,
+                                                                        assignees: selectedUsers,
+                                                                        assigneeStatuses: selectedIds.map(id => ({ user: id, status: 'TODO', resultReport: '' })),
                                                                         endDate: tempSubtaskEndDate ? tempSubtaskEndDate.toDate() : null,
                                                                         status: 'TODO'
                                                                     }
                                                                 ]);
                                                                 setTempSubtaskTitle('');
-                                                                setTempSubtaskAssignee(null);
+                                                                setTempSubtaskAssignees([]);
                                                                 setTempSubtaskEndDate(null);
                                                             }
                                                         }}
                                                     />
                                                 </Col>
-                                                <Col xs={24} sm={7}>
+                                                <Col xs={24} sm={8}>
                                                     <Select 
-                                                        placeholder="Giao cho..." 
+                                                        mode="multiple"
+                                                        maxTagCount="responsive"
+                                                        placeholder="Giao cho (chọn nhiều)..." 
                                                         allowClear
                                                         showSearch
                                                         optionFilterProp="label"
                                                         filterOption={filterUserOption}
-                                                        value={tempSubtaskAssignee}
-                                                        onChange={val => setTempSubtaskAssignee(val)}
+                                                        value={tempSubtaskAssignees}
+                                                        onChange={val => setTempSubtaskAssignees(val || [])}
                                                         className="w-full"
                                                     >
                                                         {userGroups.map(group => (
@@ -4096,18 +4350,24 @@ const SchedulePage = () => {
                                                                 message.warning("Vui lòng nhập tiêu đề việc con");
                                                                 return;
                                                             }
-                                                            const foundUser = users.find(u => String(u._id) === String(tempSubtaskAssignee));
+                                                            const selectedIds = Array.isArray(tempSubtaskAssignees) ? tempSubtaskAssignees.filter(Boolean) : [];
+                                                            const selectedUsers = selectedIds.map(id => {
+                                                                const u = users.find(usr => String(usr._id) === String(id));
+                                                                return u ? { _id: u._id, name: u.name, email: u.email } : id;
+                                                            });
                                                             setFormSubtasks(prev => [
                                                                 ...prev, 
                                                                 {
                                                                     title: tempSubtaskTitle.trim(),
-                                                                    assignee: foundUser ? { _id: foundUser._id, name: foundUser.name, email: foundUser.email } : (tempSubtaskAssignee || null),
+                                                                    assignee: selectedUsers[0] || null,
+                                                                    assignees: selectedUsers,
+                                                                    assigneeStatuses: selectedIds.map(id => ({ user: id, status: 'TODO', resultReport: '' })),
                                                                     endDate: tempSubtaskEndDate ? tempSubtaskEndDate.toDate() : null,
                                                                     status: 'TODO'
                                                                 }
                                                             ]);
                                                             setTempSubtaskTitle('');
-                                                            setTempSubtaskAssignee(null);
+                                                            setTempSubtaskAssignees([]);
                                                             setTempSubtaskEndDate(null);
                                                         }}
                                                     >
@@ -4119,58 +4379,243 @@ const SchedulePage = () => {
                                     )}
 
                                     {formSubtasks.length > 0 ? (
-                                        <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                                        <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
                                             {formSubtasks.map((st, idx) => {
-                                                const assignedUser = users.find(u => String(u._id) === String(st.assignee?._id || st.assignee));
-                                                const assigneeDisplayName = (typeof st.assignee === 'object' && st.assignee?.name)
-                                                    ? st.assignee.name
-                                                    : assignedUser?.name;
+                                                const subAssignees = getSubtaskAssigneesList(st);
+                                                const isMultiSub = subAssignees.length > 1;
+                                                const subAssigneeIds = subAssignees.map(a => String(a._id || a));
+                                                const subStatuses = Array.isArray(st.assigneeStatuses) ? st.assigneeStatuses : [];
+                                                const subDoneCount = isMultiSub
+                                                    ? subAssigneeIds.filter(aId => {
+                                                        const entry = subStatuses.find(s => String(s.user?._id || s.user) === aId);
+                                                        return entry?.status === 'DONE';
+                                                    }).length
+                                                    : (st.status === 'DONE' ? 1 : 0);
+                                                const isExpanded = expandedFormSubtaskIdx === idx;
+
                                                 return (
-                                                    <div key={idx} className="flex items-center justify-between p-2 bg-white rounded border border-slate-200 text-xs">
-                                                        <div className="flex items-center gap-2 flex-1 min-w-0 mr-2">
-                                                            <span className="font-semibold text-slate-500">#{idx + 1}</span>
-                                                            <span className={`truncate font-medium ${st.status === 'DONE' ? 'line-through text-slate-400' : 'text-slate-800'}`}>
-                                                                {st.title}
-                                                            </span>
-                                                            {assigneeDisplayName && (
-                                                                <Tag color="blue" className="text-[10px] m-0">
-                                                                    {assigneeDisplayName}
-                                                                </Tag>
-                                                            )}
-                                                            {st.endDate && (
-                                                                <span className="text-slate-400 text-[11px]">
-                                                                    {dayjs(st.endDate).format('DD/MM/YYYY')}
+                                                    <div key={st._id || idx} className="p-2 bg-white rounded border border-slate-200 text-xs space-y-2">
+                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                            <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
+                                                                <span className="font-semibold text-slate-500">#{idx + 1}</span>
+                                                                <span className={`font-medium ${st.status === 'DONE' ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+                                                                    {st.title}
                                                                 </span>
+                                                                {subAssignees.map((a, aIdx) => {
+                                                                    const aId = String(a._id || a);
+                                                                    const assignedUser = typeof a === 'object' && a.name ? a : users.find(u => String(u._id) === aId);
+                                                                    const aName = assignedUser?.name || 'Thành viên';
+                                                                    const aEntry = isMultiSub ? subStatuses.find(s => String(s.user?._id || s.user) === aId) : null;
+                                                                    const aSt = aEntry?.status || (st.status === 'DONE' ? 'DONE' : 'TODO');
+                                                                    const tColor = isMultiSub ? (aSt === 'DONE' ? 'green' : aSt === 'IN_PROGRESS' ? 'processing' : 'blue') : 'blue';
+                                                                    return (
+                                                                        <Tag color={tColor} key={aId || aIdx} className="text-[10px] m-0 flex items-center gap-0.5">
+                                                                            {isMultiSub && aSt === 'DONE' && <CheckOutlined className="text-[9px]" />}
+                                                                            <span>{aName}</span>
+                                                                        </Tag>
+                                                                    );
+                                                                })}
+                                                                {st.endDate && (
+                                                                    <span className="text-slate-400 text-[11px]">
+                                                                        • Hạn: {dayjs(st.endDate).format('DD/MM/YYYY')}
+                                                                    </span>
+                                                                )}
+                                                                {isMultiSub && (
+                                                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
+                                                                        {subDoneCount}/{subAssignees.length} xong
+                                                                    </span>
+                                                                )}
+                                                            </div>
+
+                                                            {editingTask?.status === 'DONE' ? (
+                                                                <Tag color={st.status === 'DONE' ? 'green' : 'blue'}>
+                                                                    {st.status === 'DONE' ? 'Hoàn thành' : (st.status === 'IN_PROGRESS' ? 'Đang làm' : 'Chưa làm')}
+                                                                </Tag>
+                                                            ) : (
+                                                                <Space size="small">
+                                                                    {isMultiSub ? (
+                                                                        <Button
+                                                                            size="small"
+                                                                            type={isExpanded ? 'primary' : 'default'}
+                                                                            ghost={isExpanded}
+                                                                            icon={<TeamOutlined />}
+                                                                            onClick={() => setExpandedFormSubtaskIdx(isExpanded ? null : idx)}
+                                                                            className="text-[11px] px-2"
+                                                                        >
+                                                                            Tiến độ ({subDoneCount}/{subAssignees.length})
+                                                                        </Button>
+                                                                    ) : (
+                                                                        <Select 
+                                                                            size="small" 
+                                                                            value={st.status || 'TODO'} 
+                                                                            onChange={newSt => {
+                                                                                setFormSubtasks(prev => prev.map((item, i) => {
+                                                                                    if (i !== idx) return item;
+                                                                                    const curIds = getSubtaskAssigneesList(item).map(a => String(a._id || a));
+                                                                                    const nextStatuses = curIds.map(uid => ({
+                                                                                        user: uid,
+                                                                                        status: newSt,
+                                                                                        completedAt: newSt === 'DONE' ? new Date() : null
+                                                                                    }));
+                                                                                    return { ...item, status: newSt, assigneeStatuses: nextStatuses };
+                                                                                }));
+                                                                            }}
+                                                                            className="w-24 text-[11px]"
+                                                                        >
+                                                                            <Option value="TODO">Chưa làm</Option>
+                                                                            <Option value="IN_PROGRESS">Đang làm</Option>
+                                                                            <Option value="DONE">Hoàn thành</Option>
+                                                                        </Select>
+                                                                    )}
+                                                                    <Button 
+                                                                        size="small" 
+                                                                        type="text" 
+                                                                        danger 
+                                                                        icon={<DeleteOutlined />} 
+                                                                        onClick={() => {
+                                                                            setFormSubtasks(prev => prev.filter((_, i) => i !== idx));
+                                                                            if (expandedFormSubtaskIdx === idx) setExpandedFormSubtaskIdx(null);
+                                                                        }}
+                                                                    />
+                                                                </Space>
                                                             )}
                                                         </div>
-                                                        {editingTask?.status === 'DONE' ? (
-                                                            <Tag color={st.status === 'DONE' ? 'green' : 'blue'}>
-                                                                {st.status === 'DONE' ? 'Hoàn thành' : (st.status === 'IN_PROGRESS' ? 'Đang làm' : 'Chưa làm')}
-                                                            </Tag>
-                                                        ) : (
-                                                            <Space size="small">
-                                                                <Select 
-                                                                    size="small" 
-                                                                    value={st.status || 'TODO'} 
-                                                                    onChange={newSt => {
-                                                                        setFormSubtasks(prev => prev.map((item, i) => i === idx ? { ...item, status: newSt } : item));
-                                                                    }}
-                                                                    className="w-24 text-[11px]"
-                                                                >
-                                                                    <Option value="TODO">Chưa làm</Option>
-                                                                    <Option value="IN_PROGRESS">Đang làm</Option>
-                                                                    <Option value="DONE">Hoàn thành</Option>
-                                                                </Select>
-                                                                <Button 
-                                                                    size="small" 
-                                                                    type="text" 
-                                                                    danger 
-                                                                    icon={<DeleteOutlined />} 
-                                                                    onClick={() => {
-                                                                        setFormSubtasks(prev => prev.filter((_, i) => i !== idx));
-                                                                    }}
-                                                                />
-                                                            </Space>
+
+                                                        {/* Khu vực quản lý tiến độ & báo cáo kết quả từng thành viên trong việc con (chế độ nhiều người) */}
+                                                        {isMultiSub && isExpanded && editingTask?.status !== 'DONE' && (
+                                                            <div className="mt-2 pt-2 border-t border-slate-100 bg-slate-50/70 p-2 rounded space-y-2">
+                                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                                    <span className="text-[11px] font-semibold text-slate-700">
+                                                                        Tiến độ & Báo cáo kết quả từng người ({subAssignees.length} người):
+                                                                    </span>
+                                                                    <div className="flex items-center gap-1.5">
+                                                                        <Select
+                                                                            mode="multiple"
+                                                                            size="small"
+                                                                            maxTagCount="responsive"
+                                                                            placeholder="Chỉnh người làm..."
+                                                                            value={subAssigneeIds}
+                                                                            onChange={(newIds) => {
+                                                                                const cleanIds = (newIds || []).map(String);
+                                                                                setFormSubtasks(prev => prev.map((item, i) => {
+                                                                                    if (i !== idx) return item;
+                                                                                    const newUsers = cleanIds.map(id => {
+                                                                                        const u = users.find(usr => String(usr._id) === id);
+                                                                                        return u ? { _id: u._id, name: u.name, email: u.email } : id;
+                                                                                    });
+                                                                                    const oldSts = Array.isArray(item.assigneeStatuses) ? item.assigneeStatuses : [];
+                                                                                    const mergedSts = cleanIds.map(id => {
+                                                                                        const ex = oldSts.find(s => String(s.user?._id || s.user) === id);
+                                                                                        return ex ? { ...ex, user: id } : { user: id, status: 'TODO', resultReport: '' };
+                                                                                    });
+                                                                                    const allD = mergedSts.length > 0 && mergedSts.every(s => s.status === 'DONE');
+                                                                                    const allT = mergedSts.length === 0 || mergedSts.every(s => s.status === 'TODO');
+                                                                                    return {
+                                                                                        ...item,
+                                                                                        assignee: newUsers[0] || null,
+                                                                                        assignees: newUsers,
+                                                                                        assigneeStatuses: mergedSts,
+                                                                                        status: allD ? 'DONE' : (allT ? 'TODO' : 'IN_PROGRESS')
+                                                                                    };
+                                                                                }));
+                                                                            }}
+                                                                            className="min-w-[180px] text-[11px]"
+                                                                            showSearch
+                                                                            optionFilterProp="label"
+                                                                            filterOption={filterUserOption}
+                                                                        >
+                                                                            {userGroups.map(group => (
+                                                                                <Select.OptGroup key={group.key} label={group.label}>
+                                                                                    {group.users.map(u => (
+                                                                                        <Option key={u._id} value={String(u._id)} label={`${u.name} (${u.email})`} name={u.name || ""}>
+                                                                                            {u.name}
+                                                                                        </Option>
+                                                                                    ))}
+                                                                                </Select.OptGroup>
+                                                                            ))}
+                                                                        </Select>
+                                                                    </div>
+                                                                </div>
+
+                                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                                                    {subAssigneeIds.map(aId => {
+                                                                        const uObj = users.find(u => String(u._id) === aId) || subAssignees.find(u => String(u._id || u) === aId);
+                                                                        const uName = (typeof uObj === 'object' && uObj?.name) ? uObj.name : 'Thành viên';
+                                                                        const entry = subStatuses.find(s => String(s.user?._id || s.user) === aId);
+                                                                        const curSt = entry?.status || 'TODO';
+                                                                        const curRep = entry?.resultReport || '';
+                                                                        const isMe = aId === String(userId);
+                                                                        const canEditMember = isMe || canOverrideAllDone;
+
+                                                                        return (
+                                                                            <div key={aId} className="p-2 bg-white rounded border border-slate-200 space-y-1.5">
+                                                                                <div className="flex items-center justify-between gap-2">
+                                                                                    <span className="font-semibold text-[11px] text-slate-800 truncate">
+                                                                                        {uName} {isMe && <Tag color="purple" className="text-[9px] m-0 px-1">Bạn</Tag>}
+                                                                                    </span>
+                                                                                    <Select
+                                                                                        size="small"
+                                                                                        disabled={!canEditMember}
+                                                                                        value={curSt}
+                                                                                        className="w-28 text-[11px]"
+                                                                                        onChange={(newVal) => {
+                                                                                            setFormSubtasks(prev => prev.map((item, i) => {
+                                                                                                if (i !== idx) return item;
+                                                                                                const list = Array.isArray(item.assigneeStatuses) ? [...item.assigneeStatuses] : [];
+                                                                                                const eIdx = list.findIndex(s => String(s.user?._id || s.user) === aId);
+                                                                                                const now = new Date();
+                                                                                                if (eIdx >= 0) {
+                                                                                                    list[eIdx] = { ...list[eIdx], user: aId, status: newVal, completedAt: newVal === 'DONE' ? now : null, updatedAt: now };
+                                                                                                } else {
+                                                                                                    list.push({ user: aId, status: newVal, resultReport: '', completedAt: newVal === 'DONE' ? now : null, updatedAt: now });
+                                                                                                }
+                                                                                                const allDone = subAssigneeIds.every(id => {
+                                                                                                    const f = list.find(s => String(s.user?._id || s.user) === id);
+                                                                                                    return f && f.status === 'DONE';
+                                                                                                });
+                                                                                                const allTodo = subAssigneeIds.every(id => {
+                                                                                                    const f = list.find(s => String(s.user?._id || s.user) === id);
+                                                                                                    return !f || f.status === 'TODO';
+                                                                                                });
+                                                                                                return {
+                                                                                                    ...item,
+                                                                                                    assigneeStatuses: list,
+                                                                                                    status: allDone ? 'DONE' : (allTodo ? 'TODO' : 'IN_PROGRESS')
+                                                                                                };
+                                                                                            }));
+                                                                                        }}
+                                                                                    >
+                                                                                        <Option value="TODO">Chưa làm</Option>
+                                                                                        <Option value="IN_PROGRESS">Đang làm</Option>
+                                                                                        <Option value="DONE">✓ Hoàn thành</Option>
+                                                                                    </Select>
+                                                                                </div>
+                                                                                <Input
+                                                                                    size="small"
+                                                                                    disabled={!canEditMember}
+                                                                                    placeholder="Báo cáo kết quả hoàn thành riêng..."
+                                                                                    value={curRep}
+                                                                                    onChange={(e) => {
+                                                                                        const val = e.target.value;
+                                                                                        setFormSubtasks(prev => prev.map((item, i) => {
+                                                                                            if (i !== idx) return item;
+                                                                                            const list = Array.isArray(item.assigneeStatuses) ? [...item.assigneeStatuses] : [];
+                                                                                            const eIdx = list.findIndex(s => String(s.user?._id || s.user) === aId);
+                                                                                            if (eIdx >= 0) {
+                                                                                                list[eIdx] = { ...list[eIdx], user: aId, resultReport: val };
+                                                                                            } else {
+                                                                                                list.push({ user: aId, status: curSt, resultReport: val });
+                                                                                            }
+                                                                                            return { ...item, assigneeStatuses: list };
+                                                                                        }));
+                                                                                    }}
+                                                                                    className="text-[11px]"
+                                                                                />
+                                                                            </div>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            </div>
                                                         )}
                                                     </div>
                                                 );
@@ -4708,34 +5153,60 @@ const SchedulePage = () => {
                                                         (isCapTruong && (isTaskAssigneeLeader || (userObj && getUserDepartmentId(currentUserObj) === getUserDepartmentId(userObj))))
                                                     );
 
+                                                    const mReport = statusEntry?.resultReport || '';
                                                     return (
-                                                        <div key={String(aId)} className={`flex items-center justify-between p-2 rounded border text-xs ${
+                                                        <div key={String(aId)} className={`p-2 rounded border text-xs flex flex-col gap-1.5 ${
                                                             st === 'DONE' ? 'bg-emerald-50/50 border-emerald-200' : st === 'IN_PROGRESS' ? 'bg-blue-50/50 border-blue-200' : 'bg-white border-slate-200'
                                                         }`}>
-                                                            <div className="flex items-center gap-1.5 truncate mr-2">
-                                                                <span className="font-semibold text-slate-800 truncate">{name}</span>
-                                                                {isMe && <Tag color="purple" className="m-0 text-[10px] px-1 py-0 font-medium">Bạn</Tag>}
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <div className="flex items-center gap-1.5 truncate mr-2">
+                                                                    <span className="font-semibold text-slate-800 truncate">{name}</span>
+                                                                    {isMe && <Tag color="purple" className="m-0 text-[10px] px-1 py-0 font-medium">Bạn</Tag>}
+                                                                </div>
+                                                                <div className="flex items-center gap-1.5 flex-shrink-0">
+                                                                    {selectedTask.status === 'DONE' || !canChangeThisMember ? (
+                                                                        st === 'DONE' 
+                                                                            ? <Tag color="green" className="m-0 text-xs font-semibold">✓ Hoàn thành</Tag>
+                                                                            : st === 'IN_PROGRESS' 
+                                                                            ? <Tag color="blue" className="m-0 text-xs">Đang làm</Tag>
+                                                                            : <Tag color="default" className="m-0 text-xs">Chưa làm</Tag>
+                                                                    ) : (
+                                                                        <>
+                                                                            <Select
+                                                                                size="small"
+                                                                                value={st}
+                                                                                onChange={(val) => handleQuickChangeAssigneeStatus(selectedTask, String(aId), val)}
+                                                                                className="w-28 text-xs"
+                                                                            >
+                                                                                <Option value="TODO"><span className="text-slate-500">Chưa làm</span></Option>
+                                                                                <Option value="IN_PROGRESS"><span className="text-blue-600 font-medium">Đang làm</span></Option>
+                                                                                <Option value="DONE"><span className="text-emerald-600 font-semibold">✓ Hoàn thành</span></Option>
+                                                                            </Select>
+                                                                            <Button
+                                                                                size="small"
+                                                                                type="link"
+                                                                                className="px-1 text-[11px] h-auto text-indigo-600"
+                                                                                onClick={() => handleOpenSubtaskReportModal(selectedTask, null, aId, name)}
+                                                                                title="Báo cáo kết quả hoàn thành riêng"
+                                                                            >
+                                                                                Báo cáo KQ
+                                                                            </Button>
+                                                                        </>
+                                                                    )}
+                                                                </div>
                                                             </div>
-                                                            <div className="flex items-center gap-1.5 flex-shrink-0">
-                                                                {selectedTask.status === 'DONE' || !canChangeThisMember ? (
-                                                                    st === 'DONE' 
-                                                                        ? <Tag color="green" className="m-0 text-xs font-semibold">✓ Hoàn thành</Tag>
-                                                                        : st === 'IN_PROGRESS' 
-                                                                        ? <Tag color="blue" className="m-0 text-xs">Đang làm</Tag>
-                                                                        : <Tag color="default" className="m-0 text-xs">Chưa làm</Tag>
-                                                                ) : (
-                                                                    <Select
-                                                                        size="small"
-                                                                        value={st}
-                                                                        onChange={(val) => handleQuickChangeAssigneeStatus(selectedTask, String(aId), val)}
-                                                                        className="w-28 text-xs"
-                                                                    >
-                                                                        <Option value="TODO"><span className="text-slate-500">Chưa làm</span></Option>
-                                                                        <Option value="IN_PROGRESS"><span className="text-blue-600 font-medium">Đang làm</span></Option>
-                                                                        <Option value="DONE"><span className="text-emerald-600 font-semibold">✓ Hoàn thành</span></Option>
-                                                                    </Select>
-                                                                )}
-                                                            </div>
+                                                            {(mReport || (st === 'DONE' && statusEntry?.completedAt)) && (
+                                                                <div className="text-[11px] text-slate-600 bg-white/80 px-2 py-1 rounded border border-slate-100 flex flex-col gap-0.5">
+                                                                    {mReport && (
+                                                                        <div><span className="font-semibold text-emerald-700">Kết quả:</span> {mReport}</div>
+                                                                    )}
+                                                                    {st === 'DONE' && statusEntry?.completedAt && (
+                                                                        <div className="text-[10px] text-emerald-600">
+                                                                            ✓ Hoàn thành lúc {dayjs(statusEntry.completedAt).format('DD/MM/YYYY HH:mm')}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            )}
                                                         </div>
                                                     );
                                                 })}
@@ -4860,13 +5331,15 @@ const SchedulePage = () => {
                                         <Row gutter={[8, 8]}>
                                             <Col xs={24} sm={14}>
                                                 <Select 
-                                                    placeholder="Chọn người thực hiện việc con" 
+                                                    mode="multiple"
+                                                    maxTagCount="responsive"
+                                                    placeholder="Chọn người thực hiện việc con (có thể chọn nhiều người)" 
                                                     allowClear
                                                     showSearch
                                                     optionFilterProp="label"
                                                     filterOption={filterUserOption}
-                                                    value={newSubtaskAssignee}
-                                                    onChange={val => setNewSubtaskAssignee(val)}
+                                                    value={newSubtaskAssignees}
+                                                    onChange={val => setNewSubtaskAssignees(val || [])}
                                                     className="w-full"
                                                 >
                                                     {userGroups.map(group => (
@@ -4894,7 +5367,7 @@ const SchedulePage = () => {
                                             </Col>
                                         </Row>
                                         <div className="flex justify-end gap-2">
-                                            <Button size="small" onClick={() => { setShowAddSubtaskForm(false); setNewSubtaskTitle(''); }}>
+                                            <Button size="small" onClick={() => { setShowAddSubtaskForm(false); setNewSubtaskTitle(''); setNewSubtaskAssignees([]); }}>
                                                 Hủy
                                             </Button>
                                             <Button 
@@ -4912,16 +5385,28 @@ const SchedulePage = () => {
 
                                 {/* Danh sách công việc con */}
                                 {selectedTask.subtasks && selectedTask.subtasks.length > 0 ? (
-                                    <div className="space-y-2">
+                                    <div className="space-y-2.5">
                                         {selectedTask.subtasks.map((st) => {
                                             const isDone = st.status === 'DONE';
                                             const isOverdue = !isDone && st.endDate && dayjs(st.endDate).isBefore(dayjs().startOf('day'));
-                                            const canEditThisSubtask = selectedTask.status !== 'DONE' && (canManageSubtasks || (st.assignee && (st.assignee._id === userId || st.assignee === userId)));
+                                            const subAssignees = getSubtaskAssigneesList(st);
+                                            const isMultiSub = subAssignees.length > 1;
+                                            const isAssignedToMe = isUserAssignedToSubtask(st, userId);
+                                            const canEditThisSubtask = selectedTask.status !== 'DONE' && (canManageSubtasks || isAssignedToMe);
+                                            const isHistoryExpanded = expandedSubtaskHistoryIds.includes(String(st._id));
+                                            const subHistoryList = Array.isArray(st.history) ? st.history : [];
+
+                                            const subDoneCount = isMultiSub
+                                                ? subAssignees.filter(a => {
+                                                    const entry = getSubtaskMemberEntry(st, a._id || a);
+                                                    return entry?.status === 'DONE';
+                                                }).length
+                                                : (isDone ? 1 : 0);
 
                                             return (
                                                 <div 
                                                     key={st._id} 
-                                                    className={`p-3 rounded-lg border transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 ${
+                                                    className={`p-3 rounded-lg border transition-all space-y-2.5 ${
                                                         isDone 
                                                             ? 'bg-emerald-50/40 border-emerald-200' 
                                                             : isOverdue 
@@ -4929,97 +5414,246 @@ const SchedulePage = () => {
                                                             : 'bg-white border-slate-200 hover:border-blue-300 shadow-xs'
                                                     }`}
                                                 >
-                                                    <div className="flex items-start gap-3 flex-1 min-w-0">
-                                                        {selectedTask.status === 'DONE' ? (
-                                                            <CheckCircleFilled className="text-emerald-500 text-base mt-0.5 flex-shrink-0" />
-                                                        ) : (
-                                                            <Checkbox 
-                                                                checked={isDone} 
-                                                                onChange={() => handleToggleSubtaskStatus(selectedTask, st)}
-                                                                className="mt-0.5"
-                                                                disabled={!canEditThisSubtask}
-                                                            />
-                                                        )}
-                                                        <div className="flex-1 min-w-0">
-                                                            <div className={`text-sm font-medium ${isDone ? 'line-through text-slate-400' : 'text-slate-800'}`}>
-                                                                {st.title}
-                                                            </div>
-                                                            <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-slate-500">
-                                                                {st.assignee ? (
-                                                                    <span className="inline-flex items-center gap-1 text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded font-medium">
-                                                                        <UserOutlined /> {st.assignee.name || users.find(u => String(u._id) === String(st.assignee?._id || st.assignee))?.name || 'Người thực hiện'}
-                                                                    </span>
-                                                                ) : (
-                                                                    <span className="text-slate-400 italic">Chưa phân công</span>
-                                                                )}
+                                                    {/* Hàng tiêu đề & thao tác chính của việc con */}
+                                                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+                                                        <div className="flex items-start gap-3 flex-1 min-w-0">
+                                                            {selectedTask.status === 'DONE' ? (
+                                                                <CheckCircleFilled className="text-emerald-500 text-base mt-0.5 flex-shrink-0" />
+                                                            ) : (
+                                                                <Checkbox 
+                                                                    checked={isDone} 
+                                                                    onChange={() => handleToggleSubtaskStatus(selectedTask, st)}
+                                                                    className="mt-0.5"
+                                                                    disabled={!canEditThisSubtask}
+                                                                    title={isMultiSub && !canManageSubtasks ? 'Bấm để hoàn thành phần việc của bạn' : 'Đánh dấu hoàn thành việc con'}
+                                                                />
+                                                            )}
+                                                            <div className="flex-1 min-w-0">
+                                                                <div className={`text-sm font-medium ${isDone ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+                                                                    {st.title}
+                                                                </div>
+                                                                <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-slate-500">
+                                                                    {subAssignees.length > 0 ? (
+                                                                        !isMultiSub ? (
+                                                                            subAssignees.map((a, aIdx) => {
+                                                                                const aId = String(a._id || a);
+                                                                                const uObj = typeof a === 'object' && a.name ? a : users.find(u => String(u._id) === aId);
+                                                                                return (
+                                                                                    <span key={aId || aIdx} className="inline-flex items-center gap-1 text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded font-medium">
+                                                                                        <UserOutlined /> {uObj?.name || 'Người thực hiện'}
+                                                                                    </span>
+                                                                                );
+                                                                            })
+                                                                        ) : (
+                                                                            <span className="inline-flex items-center gap-1 text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded font-semibold">
+                                                                                <TeamOutlined /> {subAssignees.length} người thực hiện ({subDoneCount}/{subAssignees.length} xong)
+                                                                            </span>
+                                                                        )
+                                                                    ) : (
+                                                                        <span className="text-slate-400 italic">Chưa phân công</span>
+                                                                    )}
 
-                                                                {st.endDate && (
-                                                                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded ${
-                                                                        isDone ? 'text-slate-400' : isOverdue ? 'text-red-600 bg-red-50 font-semibold' : 'text-slate-600'
-                                                                    }`}>
-                                                                        <ClockCircleOutlined /> Hạn: {dayjs(st.endDate).format('DD/MM/YYYY')}
-                                                                    </span>
-                                                                )}
+                                                                    {st.endDate && (
+                                                                        <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded ${
+                                                                            isDone ? 'text-slate-400' : isOverdue ? 'text-red-600 bg-red-50 font-semibold' : 'text-slate-600'
+                                                                        }`}>
+                                                                            <ClockCircleOutlined /> Hạn: {dayjs(st.endDate).format('DD/MM/YYYY')}
+                                                                        </span>
+                                                                    )}
 
-                                                                {isDone && st.completedAt && (
-                                                                    <span className="text-emerald-600 text-[11px] font-medium">
-                                                                        ✓ Xong lúc {dayjs(st.completedAt).format('DD/MM HH:mm')}
-                                                                    </span>
-                                                                )}
+                                                                    {isDone && st.completedAt && (
+                                                                        <span className="text-emerald-600 text-[11px] font-medium">
+                                                                            ✓ Xong lúc {dayjs(st.completedAt).format('DD/MM HH:mm')}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
                                                             </div>
                                                         </div>
-                                                    </div>
 
-                                                    <div className="flex items-center gap-1.5 flex-shrink-0 self-end sm:self-center">
-                                                        {selectedTask.status === 'DONE' ? (
-                                                            <Tag color="green" className="font-semibold text-xs m-0 px-2 py-0.5 rounded-full">
-                                                                ✓ Hoàn thành
-                                                            </Tag>
-                                                        ) : (
-                                                            <>
-                                                                <Select 
-                                                                    size="small" 
-                                                                    value={st.status} 
-                                                                    onChange={(val) => handleChangeSubtaskStatus(selectedTask, st, val)}
-                                                                    className="w-28 text-xs"
-                                                                    disabled={!canEditThisSubtask}
+                                                        <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0 self-end sm:self-center">
+                                                            {subHistoryList.length > 0 && (
+                                                                <Button
+                                                                    size="small"
+                                                                    type="text"
+                                                                    icon={<HistoryOutlined />}
+                                                                    onClick={() => {
+                                                                        const idStr = String(st._id);
+                                                                        setExpandedSubtaskHistoryIds(prev =>
+                                                                            prev.includes(idStr) ? prev.filter(x => x !== idStr) : [...prev, idStr]
+                                                                        );
+                                                                    }}
+                                                                    className="text-xs text-blue-600 hover:bg-blue-50 px-1.5"
+                                                                    title="Xem lịch sử thay đổi việc con"
                                                                 >
-                                                                    <Option value="TODO"><span className="text-gray-600">Chưa làm</span></Option>
-                                                                    <Option value="IN_PROGRESS"><span className="text-blue-600">Đang làm</span></Option>
-                                                                    <Option value="DONE"><span className="text-emerald-600 font-semibold">Hoàn thành</span></Option>
-                                                                </Select>
+                                                                    Lịch sử ({subHistoryList.length})
+                                                                </Button>
+                                                            )}
 
-                                                                {canManageSubtasks && (
-                                                                    <>
-                                                                        <Button 
-                                                                            size="small" 
-                                                                            type="text" 
-                                                                            icon={<EditOutlined />} 
-                                                                            onClick={() => handleOpenEditSubtask(selectedTask, st)} 
-                                                                            className="text-slate-500 hover:text-blue-600"
-                                                                            title="Chỉnh sửa việc con"
-                                                                        />
-                                                                        <Popconfirm
-                                                                            title="Xóa công việc con?"
-                                                                            description="Bạn có chắc chắn muốn xóa việc con này?"
-                                                                            onConfirm={() => handleDeleteSubtask(selectedTask, st._id)}
-                                                                            okText="Xóa"
-                                                                            cancelText="Hủy"
-                                                                            okButtonProps={{ danger: true }}
+                                                            {selectedTask.status === 'DONE' ? (
+                                                                <Tag color="green" className="font-semibold text-xs m-0 px-2 py-0.5 rounded-full">
+                                                                    ✓ Hoàn thành
+                                                                </Tag>
+                                                            ) : (
+                                                                <>
+                                                                    {isMultiSub && canManageSubtasks && !isDone && (
+                                                                        <Button
+                                                                            size="small"
+                                                                            type="dashed"
+                                                                            icon={<CheckCircleOutlined className="text-emerald-600" />}
+                                                                            onClick={() => handleConfirmAllSubtaskMembersDone(selectedTask, st)}
+                                                                            className="text-[11px] text-emerald-700 border-emerald-300 hover:bg-emerald-50"
+                                                                            title="Xác nhận tất cả thành viên đã hoàn thành việc con này"
                                                                         >
+                                                                            Xong tất cả
+                                                                        </Button>
+                                                                    )}
+
+                                                                    {!isMultiSub && (
+                                                                        <Select 
+                                                                            size="small" 
+                                                                            value={st.status} 
+                                                                            onChange={(val) => handleChangeSubtaskStatus(selectedTask, st, val)}
+                                                                            className="w-28 text-xs"
+                                                                            disabled={!canEditThisSubtask}
+                                                                        >
+                                                                            <Option value="TODO"><span className="text-gray-600">Chưa làm</span></Option>
+                                                                            <Option value="IN_PROGRESS"><span className="text-blue-600">Đang làm</span></Option>
+                                                                            <Option value="DONE"><span className="text-emerald-600 font-semibold">Hoàn thành</span></Option>
+                                                                        </Select>
+                                                                    )}
+
+                                                                    {canManageSubtasks && (
+                                                                        <>
                                                                             <Button 
                                                                                 size="small" 
                                                                                 type="text" 
-                                                                                danger 
-                                                                                icon={<DeleteOutlined />} 
-                                                                                title="Xóa việc con"
+                                                                                icon={<EditOutlined />} 
+                                                                                onClick={() => handleOpenEditSubtask(selectedTask, st)} 
+                                                                                className="text-slate-500 hover:text-blue-600"
+                                                                                title="Chỉnh sửa việc con"
                                                                             />
-                                                                        </Popconfirm>
-                                                                    </>
-                                                                )}
-                                                            </>
-                                                        )}
+                                                                            <Popconfirm
+                                                                                title="Xóa công việc con?"
+                                                                                description="Bạn có chắc chắn muốn xóa việc con này?"
+                                                                                onConfirm={() => handleDeleteSubtask(selectedTask, st._id)}
+                                                                                okText="Xóa"
+                                                                                cancelText="Hủy"
+                                                                                okButtonProps={{ danger: true }}
+                                                                            >
+                                                                                <Button 
+                                                                                    size="small" 
+                                                                                    type="text" 
+                                                                                    danger 
+                                                                                    icon={<DeleteOutlined />} 
+                                                                                    title="Xóa việc con"
+                                                                                />
+                                                                            </Popconfirm>
+                                                                        </>
+                                                                    )}
+                                                                </>
+                                                            )}
+                                                        </div>
                                                     </div>
+
+                                                    {/* Khu vực tiến độ & báo cáo kết quả hoàn thành riêng từng người trong việc con */}
+                                                    {subAssignees.length > 0 && (
+                                                        <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                                                {subAssignees.map(a => {
+                                                                    const aId = String(a._id || a);
+                                                                    const userObj = (typeof a === 'object' && a.name) ? a : users.find(u => String(u._id) === aId);
+                                                                    const name = userObj?.name || 'Thành viên';
+                                                                    const entry = getSubtaskMemberEntry(st, aId);
+                                                                    const mSt = entry?.status || (st.status === 'DONE' ? 'DONE' : 'TODO');
+                                                                    const mReport = entry?.resultReport || '';
+                                                                    const isMe = aId === String(userId);
+                                                                    const isTaskCreator = String(selectedTask.createdBy?._id || selectedTask.createdBy || '') === String(userId);
+                                                                    const isMainAssignee = Array.isArray(selectedTask.assignees) && selectedTask.assignees.some(x => String(x._id || x) === String(userId));
+                                                                    const canEditMember = selectedTask.status !== 'DONE' && (
+                                                                        isMe || isTaskCreator || isMainAssignee || isAdminOrManager ||
+                                                                        (isCapTruong && userObj && getUserDepartmentId(currentUserObj) === getUserDepartmentId(userObj))
+                                                                    );
+
+                                                                    return (
+                                                                        <div key={aId} className={`p-2 rounded border text-xs flex flex-col gap-1.5 ${
+                                                                            mSt === 'DONE' ? 'bg-emerald-50/50 border-emerald-200' : mSt === 'IN_PROGRESS' ? 'bg-blue-50/50 border-blue-200' : 'bg-slate-50/60 border-slate-200'
+                                                                        }`}>
+                                                                            <div className="flex items-center justify-between gap-1.5">
+                                                                                <div className="flex items-center gap-1 min-w-0">
+                                                                                    <span className="font-semibold text-slate-800 truncate">{name}</span>
+                                                                                    {isMe && <Tag color="purple" className="m-0 text-[10px] px-1 py-0">Bạn</Tag>}
+                                                                                </div>
+                                                                                <div className="flex items-center gap-1 flex-shrink-0">
+                                                                                    {selectedTask.status === 'DONE' || !canEditMember ? (
+                                                                                        <Tag color={mSt === 'DONE' ? 'green' : mSt === 'IN_PROGRESS' ? 'blue' : 'default'} className="m-0 text-[11px]">
+                                                                                            {mSt === 'DONE' ? '✓ Hoàn thành' : mSt === 'IN_PROGRESS' ? 'Đang làm' : 'Chưa làm'}
+                                                                                        </Tag>
+                                                                                    ) : (
+                                                                                        <>
+                                                                                            <Select
+                                                                                                size="small"
+                                                                                                value={mSt}
+                                                                                                onChange={(val) => handleQuickChangeSubtaskMemberStatus(selectedTask, st, aId, val)}
+                                                                                                className="w-28 text-[11px]"
+                                                                                            >
+                                                                                                <Option value="TODO"><span className="text-slate-500">Chưa làm</span></Option>
+                                                                                                <Option value="IN_PROGRESS"><span className="text-blue-600">Đang làm</span></Option>
+                                                                                                <Option value="DONE"><span className="text-emerald-600 font-semibold">✓ Hoàn thành</span></Option>
+                                                                                            </Select>
+                                                                                            <Button
+                                                                                                size="small"
+                                                                                                type="link"
+                                                                                                className="px-1 text-[11px] h-auto text-indigo-600"
+                                                                                                onClick={() => handleOpenSubtaskReportModal(selectedTask, st, aId, name)}
+                                                                                                title="Báo cáo kết quả hoàn thành riêng"
+                                                                                            >
+                                                                                                Báo cáo KQ
+                                                                                            </Button>
+                                                                                        </>
+                                                                                    )}
+                                                                                </div>
+                                                                            </div>
+                                                                            {(mReport || (mSt === 'DONE' && entry?.completedAt)) && (
+                                                                                <div className="text-[11px] text-slate-600 bg-white/80 px-2 py-1 rounded border border-slate-100 flex flex-col gap-0.5">
+                                                                                    {mReport && (
+                                                                                        <div><span className="font-semibold text-emerald-700">Kết quả:</span> {mReport}</div>
+                                                                                    )}
+                                                                                    {mSt === 'DONE' && entry?.completedAt && (
+                                                                                        <div className="text-[10px] text-emerald-600">
+                                                                                            ✓ Hoàn thành lúc {dayjs(entry.completedAt).format('DD/MM/YYYY HH:mm')}
+                                                                                        </div>
+                                                                                    )}
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    {/* Lịch sử thay đổi trạng thái & kết quả công việc con */}
+                                                    {isHistoryExpanded && subHistoryList.length > 0 && (
+                                                        <div className="mt-2 p-2.5 bg-amber-50/60 border border-amber-200 rounded-lg text-xs space-y-1.5">
+                                                            <div className="font-semibold text-amber-900 flex items-center gap-1.5 border-b border-amber-200/80 pb-1">
+                                                                <HistoryOutlined className="text-amber-600" />
+                                                                <span>Lịch sử thay đổi việc con ({subHistoryList.length}):</span>
+                                                            </div>
+                                                            <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                                                                {[...subHistoryList].reverse().map((sh, sIdx) => (
+                                                                    <div key={sIdx} className="bg-white/90 p-1.5 rounded border border-amber-100 text-[11px] flex flex-col gap-0.5">
+                                                                        <div className="flex items-center justify-between text-slate-500 text-[10px]">
+                                                                            <span className="font-semibold text-slate-700">
+                                                                                {getHistoryUserName(sh)}
+                                                                            </span>
+                                                                            <span>{sh.timestamp ? dayjs(sh.timestamp).format('DD/MM/YYYY HH:mm') : ''}</span>
+                                                                        </div>
+                                                                        <div className="text-slate-700">{sh.details}</div>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             );
                                         })}
@@ -5044,6 +5678,58 @@ const SchedulePage = () => {
                 )}
             </Modal>
 
+            {/* Modal Báo cáo kết quả hoàn thành riêng công việc / công việc con */}
+            <Modal
+                title={
+                    <div className="flex items-center gap-2 font-bold text-slate-800">
+                        <CheckCircleOutlined className="text-emerald-600" />
+                        <span>{subtaskReportTarget?.subtask ? 'Báo cáo kết quả công việc con' : 'Báo cáo kết quả hoàn thành công việc'}</span>
+                    </div>
+                }
+                open={isSubtaskReportModalVisible}
+                onCancel={() => setIsSubtaskReportModalVisible(false)}
+                onOk={handleSaveSubtaskMemberReport}
+                confirmLoading={isSubmittingSubtask}
+                okText="Lưu báo cáo"
+                cancelText="Hủy"
+                width={480}
+            >
+                {subtaskReportTarget && (
+                    <div className="space-y-3 py-1">
+                        <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 text-xs space-y-1">
+                            <div>
+                                <span className="text-slate-500">{subtaskReportTarget.subtask ? 'Công việc con:' : 'Công việc:'}</span>{' '}
+                                <strong className="text-slate-800">{subtaskReportTarget.subtask ? subtaskReportTarget.subtask.title : subtaskReportTarget.task?.title}</strong>
+                            </div>
+                            <div><span className="text-slate-500">Thành viên:</span> <strong className="text-blue-700">{subtaskReportTarget.memberName}</strong></div>
+                        </div>
+                        <div>
+                            <div className="text-xs font-semibold text-slate-700 mb-1">Trạng thái thực hiện:</div>
+                            <Select
+                                value={subtaskReportStatus}
+                                onChange={val => setSubtaskReportStatus(val)}
+                                className="w-full"
+                            >
+                                <Option value="TODO">Chưa làm</Option>
+                                <Option value="IN_PROGRESS">Đang làm</Option>
+                                <Option value="DONE">✓ Hoàn thành</Option>
+                            </Select>
+                        </div>
+                        <div>
+                            <div className="text-xs font-semibold text-slate-700 mb-1">Nội dung báo cáo kết quả hoàn thành riêng:</div>
+                            <Input.TextArea
+                                rows={3}
+                                value={subtaskReportText}
+                                onChange={e => setSubtaskReportText(e.target.value)}
+                                placeholder="Nhập kết quả công việc, sản phẩm đã làm hoặc ghi chú bàn giao của bạn..."
+                                maxLength={500}
+                                showCount
+                            />
+                        </div>
+                    </div>
+                )}
+            </Modal>
+
             {/* Modal Sửa công việc con */}
             <Modal
                 title="Chỉnh sửa công việc con"
@@ -5059,8 +5745,10 @@ const SchedulePage = () => {
                     <Form.Item name="title" label="Tiêu đề việc con" rules={[{ required: true, message: 'Vui lòng nhập tiêu đề' }]}>
                         <Input placeholder="Tiêu đề công việc con" />
                     </Form.Item>
-                    <Form.Item name="assignee" label="Người thực hiện việc con">
+                    <Form.Item name="assignees" label="Người thực hiện việc con (có thể chọn nhiều người)">
                         <Select 
+                            mode="multiple"
+                            maxTagCount="responsive"
                             allowClear 
                             showSearch 
                             optionFilterProp="label" 
@@ -5072,7 +5760,7 @@ const SchedulePage = () => {
                                     {group.users.map(u => {
                                         const labelStr = `${u.name} (${u.email})`;
                                         return (
-                                            <Option key={u._id} value={u._id} label={labelStr} name={u.name || ""}>
+                                            <Option key={u._id} value={String(u._id)} label={labelStr} name={u.name || ""}>
                                                 {u.name}
                                             </Option>
                                         );
@@ -5084,7 +5772,7 @@ const SchedulePage = () => {
                     <Form.Item name="endDate" label="Hạn hoàn thành">
                         <DatePicker format="DD/MM/YYYY" className="w-full" placeholder="Chọn ngày hết hạn" />
                     </Form.Item>
-                    <Form.Item name="status" label="Trạng thái">
+                    <Form.Item name="status" label="Trạng thái chung">
                         <Select>
                             <Option value="TODO">Chưa làm</Option>
                             <Option value="IN_PROGRESS">Đang làm</Option>

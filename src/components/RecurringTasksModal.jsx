@@ -230,10 +230,16 @@ const RecurringTasksModal = ({
             repeatMonthOfYear: item.repeatMonthOfYear || 1,
             durationDays: item.durationDays !== undefined ? item.durationDays : 3,
             times: timesVal,
-            subtasks: (item.subtasks || []).map(st => ({
-                title: st.title,
-                assignee: st.assignee?._id || st.assignee
-            }))
+            subtasks: (item.subtasks || []).map(st => {
+                const subAssignees = Array.isArray(st.assignees) && st.assignees.length > 0
+                    ? st.assignees.map(a => a?._id || a).filter(Boolean)
+                    : (st.assignee ? [st.assignee?._id || st.assignee] : []);
+                return {
+                    title: st.title,
+                    assignees: subAssignees,
+                    assignee: subAssignees[0] || undefined
+                };
+            })
         });
         setViewMode('FORM');
     };
@@ -1119,11 +1125,13 @@ const RecurringTasksModal = ({
                                                         <Col xs={8} sm={7}>
                                                             <Form.Item
                                                                 {...restField}
-                                                                name={[name, 'assignee']}
+                                                                name={[name, 'assignees']}
                                                                 className="mb-0"
                                                             >
                                                                 <Select
-                                                                    placeholder="Gán người làm"
+                                                                    mode="multiple"
+                                                                    maxTagCount="responsive"
+                                                                    placeholder="Gán người làm (chọn 1 hoặc nhiều)"
                                                                     showSearch
                                                                     optionFilterProp="label"
                                                                     filterOption={filterUserOption}
