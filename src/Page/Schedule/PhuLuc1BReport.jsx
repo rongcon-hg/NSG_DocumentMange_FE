@@ -11,7 +11,7 @@ import {
   RollbackOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { PL1B_SECTIONS, PL1B_MAX_SCORE_A } from './pl1bConstants';
+import { PL1B_SECTIONS, PL1B_MAX_SCORE_A, getRankByScore, resolveEffectiveRank } from './pl1bConstants';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
 
@@ -154,9 +154,7 @@ export function PhuLuc1BToolbar({
   bonusScore,
   finalTotalScore,
 }) {
-  const activeRank =
-    pl1bState?.selfRank ||
-    (finalTotalScore >= 90 ? 'XS' : finalTotalScore >= 70 ? 'T' : finalTotalScore >= 50 ? 'HTNV' : 'KHT');
+  const activeRank = resolveEffectiveRank(pl1bState, finalTotalScore);
 
   const status = pl1bState?.status || 'DRAFT';
   const historyCount = Array.isArray(pl1bState?.history) ? pl1bState.history.length : 0;
@@ -338,9 +336,9 @@ export function PhuLuc1BToolbar({
           onChange={(e) => {
             const val = e.target.value;
             if (canApprove) {
-              onChangeState({ ...pl1bState, selfRank: val, approvedRank: val });
+              onChangeState({ ...pl1bState, selfRank: val, approvedRank: val, isManualRank: true });
             } else {
-              onChangeState({ ...pl1bState, selfRank: val });
+              onChangeState({ ...pl1bState, selfRank: val, isManualRank: true });
             }
           }}
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 w-full font-medium"
@@ -540,17 +538,14 @@ export default function PhuLuc1BReport({
     return Number(Math.min(100, Math.round(raw * 10) / 10).toFixed(1));
   }, [totalScoreA, kpiScore70, bonusScore]);
 
-  // Gợi ý mức xếp loại
+  // Gợi ý mức xếp loại tự động theo tổng điểm
   const suggestedRank = useMemo(() => {
-    if (finalTotalScore >= 90) return 'XS';
-    if (finalTotalScore >= 70) return 'T';
-    if (finalTotalScore >= 50) return 'HTNV';
-    return 'KHT';
+    return getRankByScore(finalTotalScore);
   }, [finalTotalScore]);
 
-  const activeRank = pl1bState?.selfRank || suggestedRank;
+  const activeRank = resolveEffectiveRank(pl1bState, finalTotalScore);
 
-  // Cập nhật điểm cho 1 tiêu chí
+  // Cập nhật điểm cho 1 tiêu chí -> tự động cập nhật lại mức xếp loại theo điểm mới
   const handleScoreChange = (code, maxScore, val) => {
     if (isLockedForUser) return;
     let numeric = Number(val);
@@ -559,7 +554,23 @@ export default function PhuLuc1BReport({
     numeric = Math.round(numeric * 10) / 10;
 
     const newScores = { ...scores, [code]: numeric };
-    onChangeState({ ...pl1bState, scores: newScores });
+    let nextSumA = 0;
+    PL1B_SECTIONS.forEach((sec) => {
+      sec.items.forEach((item) => {
+        nextSumA += Number(newScores[item.code] !== undefined ? newScores[item.code] : item.maxScore);
+      });
+    });
+    const nextTotalA = Math.min(PL1B_MAX_SCORE_A, Math.round(nextSumA * 10) / 10);
+    const nextFinal = Number(Math.min(100, Math.round((nextTotalA + kpiScore70 + bonusScore) * 10) / 10).toFixed(1));
+    const nextAutoRank = getRankByScore(nextFinal);
+
+    onChangeState({
+      ...pl1bState,
+      scores: newScores,
+      selfRank: nextAutoRank,
+      isManualRank: false,
+      ...(pl1bState?.approvedRank ? { approvedRank: nextAutoRank } : {}),
+    });
   };
 
   // Cập nhật ghi chú cho 1 tiêu chí

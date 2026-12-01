@@ -106,6 +106,29 @@ export const PL1B_SECTIONS = [
 export const PL1B_MAX_SCORE_A = 30;
 export const PL1B_MAX_SCORE_B = 70;
 
+export const getRankByScore = (score) => {
+  const num = Number(score) || 0;
+  if (num >= 90) return "XS";
+  if (num >= 70) return "T";
+  if (num >= 50) return "HTNV";
+  return "KHT";
+};
+
+export const resolveEffectiveRank = (pl1bState, finalTotalScore) => {
+  const autoRank = getRankByScore(finalTotalScore);
+  const status = pl1bState?.status || "DRAFT";
+  if (status === "APPROVED") {
+    return pl1bState?.approvedRank || pl1bState?.selfRank || autoRank;
+  }
+  if (status === "SUBMITTED") {
+    return pl1bState?.selfRank || autoRank;
+  }
+  if (pl1bState?.isManualRank && pl1bState?.selfRank) {
+    return pl1bState.selfRank;
+  }
+  return autoRank;
+};
+
 export const getAllPL1BItems = () => {
   const items = [];
   PL1B_SECTIONS.forEach((sec) => {
@@ -116,7 +139,7 @@ export const getAllPL1BItems = () => {
   return items;
 };
 
-// Tạo trạng thái chấm điểm mặc định (đầy đủ điểm tối đa)
+// Tạo trạng thái chấm điểm mặc định (đầy đủ điểm tối đa nhóm A, xếp loại tự động theo tổng điểm thực tế)
 export const getDefaultPL1BState = () => {
   const scores = {};
   const notes = {};
@@ -127,7 +150,8 @@ export const getDefaultPL1BState = () => {
   return {
     scores,
     notes,
-    selfRank: "XS",
+    selfRank: "",
+    isManualRank: false,
     dob: "",
     partyRole: "",
     unionRole: "",

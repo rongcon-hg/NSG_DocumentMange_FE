@@ -20,7 +20,7 @@ import { getPhuLuc1BRecords, saveOrSubmitPhuLuc1B, approvePhuLuc1B, undoApproveP
 import { categorizeUsers, isBghUser } from '../../utils/userClassification';
 import { useNotificationContext } from '../../context/NotificationContext';
 import { removeVietnameseTones as removeAccents } from '../../utils/stringUtils';
-import { getDefaultPL1BState, getAllPL1BItems, PL1B_MAX_SCORE_A } from './pl1bConstants';
+import { getDefaultPL1BState, getAllPL1BItems, PL1B_MAX_SCORE_A, resolveEffectiveRank } from './pl1bConstants';
 import { addPhuLuc1BSheet } from './pl1bExcelHelper';
 import PhuLuc1BReport, { PhuLuc1BToolbar, PhuLuc1BHistoryModal } from './PhuLuc1BReport';
 
@@ -208,8 +208,9 @@ const TaskReportPage = () => {
         handleUpdatePl1bStateForUser(userId, {
             ...current,
             scores: def.scores,
-            selfRank: 'XS',
-            ...(canEditQualityRate ? { approvedRank: 'XS' } : {}),
+            selfRank: '',
+            approvedRank: '',
+            isManualRank: false,
         });
         message.success("Đã tích chọn tất cả Đảm bảo (Tối đa 30/30 điểm) cho Nhóm A!");
     };
@@ -224,8 +225,9 @@ const TaskReportPage = () => {
         handleUpdatePl1bStateForUser(userId, {
             ...current,
             scores: zeroScores,
-            selfRank: 'KHT',
-            ...(canEditQualityRate ? { approvedRank: 'KHT' } : {}),
+            selfRank: '',
+            approvedRank: '',
+            isManualRank: false,
         });
         message.info("Đã đặt lại điểm tự đánh giá Nhóm A về 0.");
     };
@@ -246,6 +248,7 @@ const TaskReportPage = () => {
         }
 
         const { totalScoreA, kpiScore70, bonusScore, finalTotalScore } = computePl1bScoreSummary(record, pState);
+        const effectiveRank = resolveEffectiveRank(pState, finalTotalScore);
 
         setPl1bSubmitting(true);
         try {
@@ -257,7 +260,7 @@ const TaskReportPage = () => {
                 month: periodType === 'MONTH' ? selectedMonth : null,
                 scores: pState.scores || {},
                 notes: pState.notes || {},
-                selfRank: pState.selfRank || 'XS',
+                selfRank: effectiveRank,
                 dob: pState.dob || '',
                 partyRole: pState.partyRole || '',
                 unionRole: pState.unionRole || '',
@@ -303,7 +306,8 @@ const TaskReportPage = () => {
 
         setPl1bApproving(true);
         try {
-            const effectiveRank = pState.approvedRank || pState.selfRank || 'XS';
+            const autoOrCurrentRank = resolveEffectiveRank(pState, finalTotalScore);
+            const effectiveRank = pState.approvedRank || autoOrCurrentRank;
             const payload = {
                 targetUserId,
                 periodType,
@@ -312,7 +316,7 @@ const TaskReportPage = () => {
                 month: periodType === 'MONTH' ? selectedMonth : null,
                 scores: pState.scores || {},
                 notes: pState.notes || {},
-                selfRank: pState.selfRank || effectiveRank,
+                selfRank: pState.selfRank || autoOrCurrentRank,
                 approvedRank: effectiveRank,
                 dob: pState.dob || '',
                 partyRole: pState.partyRole || '',

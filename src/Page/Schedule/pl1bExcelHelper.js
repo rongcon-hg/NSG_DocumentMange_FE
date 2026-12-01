@@ -1,4 +1,4 @@
-import { PL1B_SECTIONS, PL1B_MAX_SCORE_A } from './pl1bConstants';
+import { PL1B_SECTIONS, PL1B_MAX_SCORE_A, resolveEffectiveRank } from './pl1bConstants';
 
 /**
  * Xuất trang tính Excel cho Mẫu 01-B / Phụ lục 1B (Bản tự đánh giá, xếp loại cá nhân)
@@ -283,12 +283,13 @@ export const addPhuLuc1BSheet = (workbook, record, pl1bState, sheetName = 'Phu_L
 
   // Mục II: Xếp loại
   ws.addRow([]);
+  const effectiveSelfRank = resolveEffectiveRank(pl1bState, finalTotalScore);
   const rankText =
-    pl1bState?.selfRank === 'XS'
+    effectiveSelfRank === 'XS'
       ? 'Hoàn thành xuất sắc nhiệm vụ'
-      : pl1bState?.selfRank === 'T'
+      : effectiveSelfRank === 'T'
       ? 'Hoàn thành tốt nhiệm vụ'
-      : pl1bState?.selfRank === 'HTNV'
+      : effectiveSelfRank === 'HTNV'
       ? 'Hoàn thành nhiệm vụ'
       : 'Không hoàn thành nhiệm vụ';
 
@@ -330,7 +331,7 @@ export const addPhuLuc1BSheet = (workbook, record, pl1bState, sheetName = 'Phu_L
   const sec3Title = ws.addRow(['III. Nhận xét, đánh giá của cấp có thẩm quyền']);
   sec3Title.font = { name: 'Times New Roman', size: 11, bold: true };
 
-  const approvedRankCode = pl1bState?.approvedRank || pl1bState?.selfRank || 'XS';
+  const approvedRankCode = pl1bState?.approvedRank || effectiveSelfRank;
   const approvedRankText =
     approvedRankCode === 'XS'
       ? 'Hoàn thành xuất sắc nhiệm vụ'
