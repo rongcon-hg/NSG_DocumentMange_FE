@@ -16,7 +16,7 @@ import { jwtDecode } from 'jwt-decode';
 import { getKpiStats, evaluateTask } from '../../api/taskApi';
 import { getAllDepartments } from '../../api/DepartmentAPI';
 import { getAllUsers, getUserInfo } from '../../api/auth';
-import { getPhuLuc1BRecords, saveOrSubmitPhuLuc1B, approvePhuLuc1B } from '../../api/pl1bApi';
+import { getPhuLuc1BRecords, saveOrSubmitPhuLuc1B, approvePhuLuc1B, undoApprovePhuLuc1B } from '../../api/pl1bApi';
 import { categorizeUsers, isBghUser } from '../../utils/userClassification';
 import { removeVietnameseTones as removeAccents } from '../../utils/stringUtils';
 import { getDefaultPL1BState, getAllPL1BItems, PL1B_MAX_SCORE_A } from './pl1bConstants';
@@ -85,6 +85,7 @@ const TaskReportPage = () => {
     });
     const [pl1bSubmitting, setPl1bSubmitting] = useState(false);
     const [pl1bApproving, setPl1bApproving] = useState(false);
+    const [pl1bUndoing, setPl1bUndoing] = useState(false);
     const [historyModalState, setHistoryModalState] = useState({
         open: false,
         history: [],
@@ -330,6 +331,36 @@ const TaskReportPage = () => {
         }
     };
 
+    const handleUndoApprovePl1b = async (record) => {
+        const userObj = record?.user || {};
+        const targetUserId = userObj._id;
+        if (!targetUserId) {
+            message.error("Không xác định được cán bộ/nhân viên.");
+            return;
+        }
+        setPl1bUndoing(true);
+        try {
+            const res = await undoApprovePhuLuc1B({
+                targetUserId,
+                periodType,
+                year: selectedYear,
+                quarter: periodType === 'QUARTER' ? selectedQuarter : null,
+                month: periodType === 'MONTH' ? selectedMonth : null,
+            });
+            if (res?.success) {
+                applyServerPl1bRecordToStore(res.data);
+                message.success(res.message || "Đã hoàn tác duyệt Phụ lục 1B thành công!");
+            } else {
+                message.error(res?.message || "Không thể hoàn tác duyệt Phụ lục 1B");
+            }
+        } catch (err) {
+            console.error("Lỗi hoàn tác duyệt PL1B:", err);
+            message.error(err?.message || "Lỗi khi hoàn tác duyệt Phụ lục 1B");
+        } finally {
+            setPl1bUndoing(false);
+        }
+    };
+
     const [periodType, setPeriodType] = useState('QUARTER'); // 'QUARTER' | 'MONTH' | 'YEAR'
     const [selectedQuarter, setSelectedQuarter] = useState(currentQuarter);
     const [selectedMonth, setSelectedMonth] = useState(currentMonth);
@@ -385,6 +416,10 @@ const TaskReportPage = () => {
     }, []);
 
     // 1. BGH / Manager / Admin: Xem được tất cả mọi người và tất cả phòng ban
+    const isManagerOrAdmin = useMemo(() => {
+        return currentUserRole === 'admin' || currentUserRole === 'manager';
+    }, [currentUserRole]);
+
     const isBGH = useMemo(() => {
         if (currentUserRole === 'admin' || currentUserRole === 'manager') return true;
         if (userDeptCode === 'BGH') return true;
@@ -1978,7 +2013,7 @@ const TaskReportPage = () => {
 
         if (reportType === 'PL1B') {
             const pState = getEffectivePl1bState(user, recIdx);
-            const isLockedForUser = pState?.status === 'APPROVED' && !canEditQualityRate;
+            const isLockedForUser = pState?.status === 'APPROVED' && !isManagerOrAdmin;
             return (
                 <div 
                     key={user._id || recIdx}
@@ -2846,7 +2881,7 @@ const TaskReportPage = () => {
                                     const user = currentUserRecord.user || {};
                                     const pState = getEffectivePl1bState(user, 0);
                                     const { totalScoreA, kpiScore70, bonusScore, finalTotalScore } = computePl1bScoreSummary(currentUserRecord, pState);
-                                    const isLockedForUser = pState?.status === 'APPROVED' && !canEditQualityRate;
+                                    const isLockedForUser = pState?.status === 'APPROVED' && !isManagerOrAdmin;
 
                                     return (
                                         <PhuLuc1BToolbar
@@ -2858,15 +2893,18 @@ const TaskReportPage = () => {
                                             onSaveDraft={() => handleSaveOrSubmitPl1b(currentUserRecord, 'SAVE_DRAFT')}
                                             onSubmitForApproval={() => handleSaveOrSubmitPl1b(currentUserRecord, 'SUBMIT')}
                                             onApprove={() => handleApprovePl1b(currentUserRecord)}
+                                            onUndoApprove={() => handleUndoApprovePl1b(currentUserRecord)}
                                             onOpenHistory={() => setHistoryModalState({
                                                 open: true,
                                                 history: pState?.history || [],
                                                 userName: user?.name || '',
                                             })}
                                             canApprove={canEditQualityRate}
+                                            isManagerOrAdmin={isManagerOrAdmin}
                                             isLockedForUser={isLockedForUser}
                                             submitting={pl1bSubmitting}
                                             approving={pl1bApproving}
+                                            undoing={pl1bUndoing}
                                             totalScoreA={totalScoreA}
                                             kpiScore70={kpiScore70}
                                             bonusScore={bonusScore}

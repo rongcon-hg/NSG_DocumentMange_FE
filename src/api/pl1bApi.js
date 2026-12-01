@@ -26,3 +26,12 @@ export const approvePhuLuc1B = async (payload) => {
     throw error.response?.data || error;
   }
 };
+
+export const undoApprovePhuLuc1B = async (payload) => {
+  try {
+    const res = await axiosInstance.post("/api/pl1b/undo-approve", payload);
+    return res.data;
+  } catch (error) {
+    throw error.response?.data || error;
+  }
+};

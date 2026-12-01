@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Button, Input, Radio, Tag, Modal, Timeline, Empty, Tooltip } from 'antd';
+import { Button, Input, Radio, Tag, Modal, Timeline, Empty, Tooltip, Popconfirm } from 'antd';
 import {
   CheckCircleOutlined,
   ReloadOutlined,
@@ -8,6 +8,7 @@ import {
   HistoryOutlined,
   AuditOutlined,
   ClockCircleOutlined,
+  RollbackOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { PL1B_SECTIONS, PL1B_MAX_SCORE_A } from './pl1bConstants';
@@ -25,6 +26,7 @@ const ACTION_CONFIG = {
   SAVE_DRAFT: { label: 'Lưu nháp', color: 'default' },
   SUBMIT: { label: 'Gửi duyệt', color: 'processing' },
   UPDATE_AND_APPROVE: { label: 'Cập nhật & Duyệt', color: 'success' },
+  UNDO_APPROVE: { label: 'Hoàn tác duyệt', color: 'warning' },
 };
 
 /**
@@ -68,6 +70,8 @@ export function PhuLuc1BHistoryModal({ open, onClose, history = [], targetUserNa
                 color:
                   item.action === 'UPDATE_AND_APPROVE'
                     ? 'green'
+                    : item.action === 'UNDO_APPROVE'
+                    ? 'orange'
                     : item.action === 'SUBMIT'
                     ? 'blue'
                     : 'gray',
@@ -135,11 +139,14 @@ export function PhuLuc1BToolbar({
   onSaveDraft,
   onSubmitForApproval,
   onApprove,
+  onUndoApprove,
   onOpenHistory,
   canApprove = false,
+  isManagerOrAdmin = false,
   isLockedForUser = false,
   submitting = false,
   approving = false,
+  undoing = false,
   totalScoreA,
   kpiScore70,
   bonusScore,
@@ -204,29 +211,35 @@ export function PhuLuc1BToolbar({
         </div>
       </div>
 
-      {/* Hàng 2: Nút chấm nhanh & Nút quy trình Lưu / Gửi duyệt / Duyệt / Lịch sử */}
+      {/* Hàng 2: Nút chấm nhanh & Nút quy trình Lưu / Gửi duyệt / Duyệt / Hoàn tác duyệt / Lịch sử */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-2 border-b border-gray-100">
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="primary"
-            size="small"
-            icon={<CheckCircleOutlined />}
-            disabled={isLockedForUser}
-            style={{ backgroundColor: isLockedForUser ? undefined : '#16a34a', borderColor: isLockedForUser ? undefined : '#16a34a' }}
-            onClick={onSelectAllMax}
-            className="font-medium text-xs"
-          >
-            Tích chọn tất cả Đảm bảo (Tối đa 30đ)
-          </Button>
-          <Button
-            size="small"
-            icon={<ReloadOutlined />}
-            disabled={isLockedForUser}
-            onClick={onResetScores}
-            className="text-xs"
-          >
-            Đặt lại điểm về 0
-          </Button>
+          {!isLockedForUser ? (
+            <>
+              <Button
+                type="primary"
+                size="small"
+                icon={<CheckCircleOutlined />}
+                style={{ backgroundColor: '#16a34a', borderColor: '#16a34a' }}
+                onClick={onSelectAllMax}
+                className="font-medium text-xs"
+              >
+                Tích chọn tất cả Đảm bảo (Tối đa 30đ)
+              </Button>
+              <Button
+                size="small"
+                icon={<ReloadOutlined />}
+                onClick={onResetScores}
+                className="text-xs"
+              >
+                Đặt lại điểm về 0
+              </Button>
+            </>
+          ) : (
+            <span className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1">
+              Hồ sơ đã hoàn tất duyệt (Nếu cần đánh giá lại, vui lòng liên hệ Manager để Hoàn tác duyệt).
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -266,7 +279,7 @@ export function PhuLuc1BToolbar({
             </Tooltip>
           )}
 
-          {canApprove && (
+          {canApprove && !isLockedForUser && (
             <Tooltip title="Cập nhật lại các chỉnh sửa của quản lý và xác nhận duyệt mức chấm điểm / xếp loại">
               <Button
                 type="primary"
@@ -280,6 +293,27 @@ export function PhuLuc1BToolbar({
                 {status === 'APPROVED' ? 'Cập nhật & Duyệt lại' : 'Duyệt'}
               </Button>
             </Tooltip>
+          )}
+
+          {isManagerOrAdmin && status === 'APPROVED' && (
+            <Popconfirm
+              title="Hoàn tác duyệt Phụ lục 1B?"
+              description="Hồ sơ sẽ quay về trạng thái Chờ duyệt để Cấp trưởng có thể đánh giá và duyệt lại."
+              okText="Hoàn tác duyệt"
+              cancelText="Hủy"
+              okButtonProps={{ danger: true, loading: undoing }}
+              onConfirm={onUndoApprove}
+            >
+              <Button
+                danger
+                size="small"
+                icon={<RollbackOutlined />}
+                loading={undoing}
+                className="text-xs font-semibold"
+              >
+                Hoàn tác duyệt
+              </Button>
+            </Popconfirm>
           )}
         </div>
       </div>
@@ -378,7 +412,7 @@ export function PhuLuc1BToolbar({
             <div className="font-semibold text-gray-700 mb-1.5">Nhận xét / Ghi chú của cấp có thẩm quyền:</div>
             <Input
               size="middle"
-              disabled={!canApprove}
+              disabled={!canApprove || isLockedForUser}
               placeholder="Nhập nhận xét hoặc lý do điều chỉnh xếp loại/điểm (nếu có)..."
               value={pl1bState?.authorityComment || ''}
               onChange={(e) => onChangeState({ ...pl1bState, authorityComment: e.target.value })}
@@ -393,7 +427,7 @@ export function PhuLuc1BToolbar({
               min={0}
               max={100}
               step={0.1}
-              disabled={!canApprove}
+              disabled={!canApprove || isLockedForUser}
               placeholder={String(finalTotalScore)}
               value={
                 pl1bState?.approvedScore !== undefined && pl1bState?.approvedScore !== null
