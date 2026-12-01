@@ -284,104 +284,111 @@ export function PhuLuc1BToolbar({
         </div>
       </div>
 
-      {/* Hàng 3: Chọn xếp loại & Thông tin cá nhân (Ngày sinh, Chức vụ Đảng, Chức vụ đoàn thể) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1 text-xs">
-        <div>
-          <div className="font-semibold text-gray-700 mb-1 flex items-center justify-between gap-2 flex-wrap">
-            <span>
-              {canApprove ? 'Mức xếp loại chất lượng (Có thể điều chỉnh trước khi Duyệt):' : 'Mức tự đề xuất xếp loại chất lượng:'}
+      {/* Hàng 3: Mức xếp loại chất lượng (trải rộng toàn hàng, dễ chọn) */}
+      <div className="pt-1 text-xs sm:text-[13px]">
+        <div className="font-semibold text-gray-700 mb-2">
+          {canApprove
+            ? 'Mức xếp loại chất lượng (Có thể điều chỉnh trước khi Duyệt):'
+            : 'Mức tự đề xuất xếp loại chất lượng:'}
+        </div>
+        <Radio.Group
+          value={canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank}
+          disabled={isLockedForUser}
+          onChange={(e) => {
+            const val = e.target.value;
+            if (canApprove) {
+              onChangeState({ ...pl1bState, selfRank: val, approvedRank: val });
+            } else {
+              onChangeState({ ...pl1bState, selfRank: val });
+            }
+          }}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 w-full font-medium"
+        >
+          <Radio value="XS" className="bg-slate-50/80 border border-slate-200 rounded-lg px-3 py-1.5 m-0">
+            <span className={(canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank) === 'XS' ? 'text-green-700 font-bold' : ''}>
+              1. Xuất sắc (≥ 90đ)
             </span>
-          </div>
-          <Radio.Group
-            value={canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank}
-            disabled={isLockedForUser}
-            onChange={(e) => {
-              const val = e.target.value;
-              if (canApprove) {
-                onChangeState({ ...pl1bState, selfRank: val, approvedRank: val });
-              } else {
-                onChangeState({ ...pl1bState, selfRank: val });
-              }
-            }}
-            className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs font-medium"
-          >
-            <Radio value="XS">
-              <span className={(canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank) === 'XS' ? 'text-green-700 font-bold' : ''}>1. Xuất sắc (≥ 90đ)</span>
-            </Radio>
-            <Radio value="T">
-              <span className={(canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank) === 'T' ? 'text-blue-700 font-bold' : ''}>2. Tốt (70đ - 89đ)</span>
-            </Radio>
-            <Radio value="HTNV">
-              <span className={(canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank) === 'HTNV' ? 'text-amber-700 font-bold' : ''}>3. Hoàn thành (50đ - 69đ)</span>
-            </Radio>
-            <Radio value="KHT">
-              <span className={(canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank) === 'KHT' ? 'text-red-600 font-bold' : ''}>4. Không hoàn thành (&lt; 50đ)</span>
-            </Radio>
-          </Radio.Group>
-        </div>
-
-        <div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div>
-              <div className="font-semibold text-gray-700 mb-1">Ngày sinh:</div>
-              <Input
-                size="small"
-                disabled={isLockedForUser}
-                placeholder="DD/MM/YYYY"
-                value={effectiveDob}
-                onChange={(e) => onChangeState({ ...pl1bState, dob: e.target.value })}
-                className="text-xs"
-              />
-            </div>
-            <div>
-              <div className="font-semibold text-gray-700 mb-1">Chức vụ Đảng:</div>
-              <Input
-                size="small"
-                disabled={isLockedForUser}
-                placeholder="VD: Đảng viên, Bí thư..."
-                value={effectiveParty}
-                onChange={(e) => onChangeState({ ...pl1bState, partyRole: e.target.value })}
-                className="text-xs"
-              />
-            </div>
-            <div>
-              <div className="font-semibold text-gray-700 mb-1">Chức vụ đoàn thể:</div>
-              <Input
-                size="small"
-                disabled={isLockedForUser}
-                placeholder="VD: Công đoàn viên..."
-                value={effectiveUnion}
-                onChange={(e) => onChangeState({ ...pl1bState, unionRole: e.target.value })}
-                className="text-xs"
-              />
-            </div>
-          </div>
-          {missingDbFields.length > 0 && (
-            <div className="text-[11px] text-amber-700 mt-1 italic">
-              * Hồ sơ thành viên chưa có: {missingDbFields.join(', ')}. Khi nhập và Lưu/Gửi duyệt sẽ tự động lưu vào Quản lý người dùng cho các lần sau.
-            </div>
-          )}
-        </div>
+          </Radio>
+          <Radio value="T" className="bg-slate-50/80 border border-slate-200 rounded-lg px-3 py-1.5 m-0">
+            <span className={(canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank) === 'T' ? 'text-blue-700 font-bold' : ''}>
+              2. Tốt (70đ - 89đ)
+            </span>
+          </Radio>
+          <Radio value="HTNV" className="bg-slate-50/80 border border-slate-200 rounded-lg px-3 py-1.5 m-0">
+            <span className={(canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank) === 'HTNV' ? 'text-amber-700 font-bold' : ''}>
+              3. Hoàn thành (50đ - 69đ)
+            </span>
+          </Radio>
+          <Radio value="KHT" className="bg-slate-50/80 border border-slate-200 rounded-lg px-3 py-1.5 m-0">
+            <span className={(canApprove ? (pl1bState?.approvedRank || activeRank) : activeRank) === 'KHT' ? 'text-red-600 font-bold' : ''}>
+              4. Không hoàn thành (&lt; 50đ)
+            </span>
+          </Radio>
+        </Radio.Group>
       </div>
 
-      {/* Hàng 4: Ý kiến / Nhận xét của cấp có thẩm quyền (Manager / Cấp trưởng nhập khi duyệt, người dùng xem khi đã duyệt) */}
-      {(canApprove || (status === 'APPROVED' && pl1bState?.authorityComment)) && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-2 pt-2 border-t border-gray-100 text-xs">
-          <div className="md:col-span-3">
-            <div className="font-semibold text-gray-700 mb-1">Nhận xét / Ghi chú của cấp có thẩm quyền:</div>
+      {/* Hàng 4: Thông tin cá nhân (Ngày sinh, Chức vụ Đảng, Chức vụ đoàn thể) - dàn đều toàn chiều ngang */}
+      <div className="pt-2 border-t border-gray-100 text-xs sm:text-[13px]">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <div className="font-semibold text-gray-700 mb-1.5">Ngày sinh:</div>
             <Input
-              size="small"
+              size="middle"
+              disabled={isLockedForUser}
+              placeholder="DD/MM/YYYY"
+              value={effectiveDob}
+              onChange={(e) => onChangeState({ ...pl1bState, dob: e.target.value })}
+              className="w-full text-sm rounded-lg"
+            />
+          </div>
+          <div>
+            <div className="font-semibold text-gray-700 mb-1.5">Chức vụ Đảng:</div>
+            <Input
+              size="middle"
+              disabled={isLockedForUser}
+              placeholder="VD: Đảng viên, Bí thư chi bộ..."
+              value={effectiveParty}
+              onChange={(e) => onChangeState({ ...pl1bState, partyRole: e.target.value })}
+              className="w-full text-sm rounded-lg"
+            />
+          </div>
+          <div>
+            <div className="font-semibold text-gray-700 mb-1.5">Chức vụ đoàn thể:</div>
+            <Input
+              size="middle"
+              disabled={isLockedForUser}
+              placeholder="VD: Công đoàn viên, Ủy viên BCH..."
+              value={effectiveUnion}
+              onChange={(e) => onChangeState({ ...pl1bState, unionRole: e.target.value })}
+              className="w-full text-sm rounded-lg"
+            />
+          </div>
+        </div>
+        {missingDbFields.length > 0 && (
+          <div className="text-xs text-amber-700 mt-1.5 italic">
+            * Hồ sơ thành viên chưa có: {missingDbFields.join(', ')}. Khi nhập và Lưu/Gửi duyệt sẽ tự động lưu vào Quản lý người dùng cho các lần sau.
+          </div>
+        )}
+      </div>
+
+      {/* Hàng 5: Ý kiến / Nhận xét của cấp có thẩm quyền (Manager / Cấp trưởng nhập khi duyệt, người dùng xem khi đã duyệt) */}
+      {(canApprove || (status === 'APPROVED' && pl1bState?.authorityComment)) && (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 pt-2 border-t border-gray-100 text-xs sm:text-[13px]">
+          <div className="md:col-span-9">
+            <div className="font-semibold text-gray-700 mb-1.5">Nhận xét / Ghi chú của cấp có thẩm quyền:</div>
+            <Input
+              size="middle"
               disabled={!canApprove}
               placeholder="Nhập nhận xét hoặc lý do điều chỉnh xếp loại/điểm (nếu có)..."
               value={pl1bState?.authorityComment || ''}
               onChange={(e) => onChangeState({ ...pl1bState, authorityComment: e.target.value })}
-              className="text-xs"
+              className="w-full text-sm rounded-lg"
             />
           </div>
-          <div>
-            <div className="font-semibold text-gray-700 mb-1">Điểm chốt duyệt (thang 100):</div>
+          <div className="md:col-span-3">
+            <div className="font-semibold text-gray-700 mb-1.5">Điểm chốt duyệt (thang 100):</div>
             <Input
-              size="small"
+              size="middle"
               type="number"
               min={0}
               max={100}
@@ -400,7 +407,7 @@ export function PhuLuc1BToolbar({
                   approvedScore: rawVal === '' ? null : Number(rawVal),
                 });
               }}
-              className="text-xs font-semibold text-emerald-700"
+              className="w-full text-sm font-semibold text-emerald-700 rounded-lg"
             />
           </div>
         </div>
