@@ -183,7 +183,9 @@ const KpiDashboard = () => {
         const score = val * 20;
         setEvalQualityRate(score);
         setEvalScore(score);
-        if (val === 5 && evalProgressRate === 100) setEvalIsExceeded(true);
+        if (val < 5 || evalProgressRate < 100) {
+            setEvalIsExceeded(false);
+        }
     };
 
     const handleSubmitEvaluate = async () => {
@@ -1637,7 +1639,7 @@ const KpiDashboard = () => {
                                     value={evalProgressRate} 
                                     onChange={(v) => {
                                         setEvalProgressRate(v);
-                                        if (v === 100 && evalQualityRate === 100) setEvalIsExceeded(true);
+                                        if (v < 100) setEvalIsExceeded(false);
                                     }}
                                     style={{ width: '100%' }}
                                 >
@@ -1660,7 +1662,7 @@ const KpiDashboard = () => {
                                         setEvalQualityRate(v);
                                         setEvalScore(v);
                                         setEvalRating(Math.min(5, Math.max(1, Math.round(v / 20))));
-                                        if (v === 100 && evalProgressRate === 100) setEvalIsExceeded(true);
+                                        if (v < 100) setEvalIsExceeded(false);
                                     }}
                                     style={{ width: '100%' }}
                                 >

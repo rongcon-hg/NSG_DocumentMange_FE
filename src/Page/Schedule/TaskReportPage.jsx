@@ -938,53 +938,46 @@ const TaskReportPage = () => {
             const compDateRaw = t.subtaskInfo?.completedAt || t.completedAt;
             const deadline = deadlineRaw ? dayjs(deadlineRaw).format('DD/MM/YYYY') : '';
             const compDate = compDateRaw;
+            const compDay = compDateRaw ? dayjs(compDateRaw).format('YYYY-MM-DD') : '';
+            const endDay = deadlineRaw ? dayjs(deadlineRaw).format('YYYY-MM-DD') : '';
+            const todayDay = dayjs().format('YYYY-MM-DD');
 
             let isOverdueOrLate = false;
-            if (compDateRaw && deadlineRaw) {
-                const dEnd = new Date(deadlineRaw);
-                dEnd.setHours(23, 59, 59, 999);
-                if (new Date(compDateRaw).getTime() > dEnd.getTime()) {
+            if (compDay && endDay) {
+                if (compDay > endDay) {
                     isOverdueOrLate = true;
                 }
-            } else if (!compDateRaw && deadlineRaw) {
-                const dEnd = new Date(deadlineRaw);
-                dEnd.setHours(23, 59, 59, 999);
-                if (new Date().getTime() > dEnd.getTime()) {
+            } else if (!compDay && endDay) {
+                if (todayDay > endDay) {
                     isOverdueOrLate = true;
                 }
             }
-            if (t.isLate || t.isOverdue || (t.workingDaysLate && t.workingDaysLate > 0) || t.isOnTime === false) {
+            if (t.isLate || t.isOverdue || (t.workingDaysLate && t.workingDaysLate > 0) || (t.daysLate && t.daysLate > 0) || t.isOnTime === false) {
                 isOverdueOrLate = true;
             }
 
             // Xác định hoàn thành trước hạn / vượt tiến độ:
-            // - Hoàn thành trước ngày kết thúc (compDay < endDay) hoặc t.isExceeded
-            let isTaskEarlyOrExceeded = Boolean(t.isExceeded);
-            if (!isTaskEarlyOrExceeded && compDateRaw && deadlineRaw) {
-                const compDay = dayjs(compDateRaw).format('YYYY-MM-DD');
-                const endDay = dayjs(deadlineRaw).format('YYYY-MM-DD');
-                if (compDay < endDay) {
+            // TUYỆT ĐỐI chỉ tính trước hạn khi KHÔNG bị trễ/quá hạn
+            let isTaskEarlyOrExceeded = false;
+            if (!isOverdueOrLate && compDay && endDay) {
+                if (compDay < endDay || Boolean(t.isExceeded)) {
                     isTaskEarlyOrExceeded = true;
                 }
             }
 
             // Cột (9):
-            // - Nếu trước hạn: Ghi "Hoàn thành trước hạn (ngày hoàn thành)"
-            // - Nếu đúng hạn: Để trống
             // - Nếu trễ hạn: Ghi "Hoàn thành trễ hạn (ngày hoàn thành)"
+            // - Nếu chưa hoàn thành mà quá hạn: Ghi "Quá hạn"
+            // - Nếu trước hạn: Ghi "Hoàn thành trước hạn (ngày hoàn thành)"
+            // - Nếu đúng hạn (compDay === endDay): Để trống
             let proof = '';
-            if (isTaskEarlyOrExceeded) {
+            if (compDate && isOverdueOrLate) {
+                proof = `Hoàn thành trễ hạn (${dayjs(compDate).format('DD/MM/YYYY')})`;
+            } else if (!compDate && isOverdueOrLate) {
+                proof = 'Quá hạn';
+            } else if (isTaskEarlyOrExceeded) {
                 const compDateStr = compDate ? dayjs(compDate).format('DD/MM/YYYY') : '';
                 proof = compDateStr ? `Hoàn thành trước hạn (${compDateStr})` : 'Hoàn thành trước hạn';
-            } else if (compDate && !isOverdueOrLate) {
-                // Đúng hạn: Để trống theo yêu cầu
-                proof = '';
-            } else if (compDate && isOverdueOrLate) {
-                proof = `Hoàn thành trễ hạn (${dayjs(compDate).format('DD/MM/YYYY')})`;
-            } else if (t.isOverdue) {
-                proof = 'Quá hạn';
-            } else if (t.status === 'TODO') {
-                proof = '';
             } else {
                 proof = '';
             }
@@ -2047,17 +2040,18 @@ const TaskReportPage = () => {
         const userPosition = user.position?.positionName || 'Chuyên viên';
         const details = record.details || [];
         const isTaskEarly = (t) => {
-            if (t.isExceeded) return true;
+            if (t.isLate || t.isOverdue || (t.workingDaysLate && t.workingDaysLate > 0) || (t.daysLate && t.daysLate > 0) || t.isOnTime === false) {
+                return false;
+            }
             const deadlineRaw = t.subtaskInfo?.endDate || t.endDate;
             const compDateRaw = t.subtaskInfo?.completedAt || t.completedAt;
             if (compDateRaw && deadlineRaw) {
                 const compDay = dayjs(compDateRaw).format('YYYY-MM-DD');
                 const endDay = dayjs(deadlineRaw).format('YYYY-MM-DD');
-                if (compDay < endDay) {
-                    return true;
-                }
+                if (compDay > endDay) return false;
+                if (compDay < endDay) return true;
             }
-            return false;
+            return Boolean(t.isExceeded && compDateRaw);
         };
         const totalExceeded = details.filter(t => isTaskEarly(t)).length;
         const totalBonus = details.reduce((acc, t) => acc + (t.bonusScore ? Number(t.bonusScore) : 0), 0);
@@ -2197,53 +2191,46 @@ const TaskReportPage = () => {
                                         const compDateRaw = t.subtaskInfo?.completedAt || t.completedAt;
                                         const deadline = deadlineRaw ? dayjs(deadlineRaw).format('DD/MM/YYYY') : '';
                                         const compDate = compDateRaw;
+                                        const compDay = compDateRaw ? dayjs(compDateRaw).format('YYYY-MM-DD') : '';
+                                        const endDay = deadlineRaw ? dayjs(deadlineRaw).format('YYYY-MM-DD') : '';
+                                        const todayDay = dayjs().format('YYYY-MM-DD');
 
                                         let isOverdueOrLate = false;
-                                        if (compDateRaw && deadlineRaw) {
-                                            const dEnd = new Date(deadlineRaw);
-                                            dEnd.setHours(23, 59, 59, 999);
-                                            if (new Date(compDateRaw).getTime() > dEnd.getTime()) {
+                                        if (compDay && endDay) {
+                                            if (compDay > endDay) {
                                                 isOverdueOrLate = true;
                                             }
-                                        } else if (!compDateRaw && deadlineRaw) {
-                                            const dEnd = new Date(deadlineRaw);
-                                            dEnd.setHours(23, 59, 59, 999);
-                                            if (new Date().getTime() > dEnd.getTime()) {
+                                        } else if (!compDay && endDay) {
+                                            if (todayDay > endDay) {
                                                 isOverdueOrLate = true;
                                             }
                                         }
-                                        if (t.isLate || t.isOverdue || (t.workingDaysLate && t.workingDaysLate > 0) || t.isOnTime === false) {
+                                        if (t.isLate || t.isOverdue || (t.workingDaysLate && t.workingDaysLate > 0) || (t.daysLate && t.daysLate > 0) || t.isOnTime === false) {
                                             isOverdueOrLate = true;
                                         }
 
                                         // Xác định hoàn thành trước hạn / vượt tiến độ:
-                                        // - Hoàn thành trước ngày kết thúc (compDay < endDay) hoặc t.isExceeded
-                                        let isTaskEarlyOrExceeded = Boolean(t.isExceeded);
-                                        if (!isTaskEarlyOrExceeded && compDateRaw && deadlineRaw) {
-                                            const compDay = dayjs(compDateRaw).format('YYYY-MM-DD');
-                                            const endDay = dayjs(deadlineRaw).format('YYYY-MM-DD');
-                                            if (compDay < endDay) {
+                                        // TUYỆT ĐỐI chỉ tính trước hạn khi KHÔNG bị trễ/quá hạn
+                                        let isTaskEarlyOrExceeded = false;
+                                        if (!isOverdueOrLate && compDay && endDay) {
+                                            if (compDay < endDay || Boolean(t.isExceeded)) {
                                                 isTaskEarlyOrExceeded = true;
                                             }
                                         }
 
                                         // Cột (9):
-                                        // - Nếu trước hạn: Ghi "Hoàn thành trước hạn (ngày hoàn thành)"
-                                        // - Nếu đúng hạn: Để trống
                                         // - Nếu trễ hạn: Ghi "Hoàn thành trễ hạn (ngày hoàn thành)"
+                                        // - Nếu quá hạn chưa xong: Ghi "Quá hạn"
+                                        // - Nếu trước hạn: Ghi "Hoàn thành trước hạn (ngày hoàn thành)"
+                                        // - Nếu đúng hạn (compDay === endDay): Để trống
                                         let proof = '';
-                                        if (isTaskEarlyOrExceeded) {
+                                        if (compDate && isOverdueOrLate) {
+                                            proof = `Hoàn thành trễ hạn (${dayjs(compDate).format('DD/MM/YYYY')})`;
+                                        } else if (!compDate && isOverdueOrLate) {
+                                            proof = 'Quá hạn';
+                                        } else if (isTaskEarlyOrExceeded) {
                                             const compDateStr = compDate ? dayjs(compDate).format('DD/MM/YYYY') : '';
                                             proof = compDateStr ? `Hoàn thành trước hạn (${compDateStr})` : 'Hoàn thành trước hạn';
-                                        } else if (compDate && !isOverdueOrLate) {
-                                            // Đúng hạn: Để trống theo yêu cầu
-                                            proof = '';
-                                        } else if (compDate && isOverdueOrLate) {
-                                            proof = `Hoàn thành trễ hạn (${dayjs(compDate).format('DD/MM/YYYY')})`;
-                                        } else if (t.isOverdue) {
-                                            proof = 'Quá hạn';
-                                        } else if (t.status === 'TODO') {
-                                            proof = '';
                                         } else {
                                             proof = '';
                                         }

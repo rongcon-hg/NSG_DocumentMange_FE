@@ -821,7 +821,10 @@ const SchedulePage = () => {
         
         const qRate = existingEval?.qualityRate !== undefined ? existingEval.qualityRate : (existingEval?.score !== undefined ? existingEval.score : 100);
         let pRate = (existingEval?.evaluatedBy && existingEval?.progressRate !== undefined) ? existingEval.progressRate : autoProgress;
-        const isExc = existingEval?.isExceeded !== undefined ? existingEval.isExceeded : (compDay.isBefore(endOfDay.subtract(6, 'hour')) && qRate === 100);
+        const isBeforeDeadlineDay = completedTime && task.endDate && dayjs(completedTime).format('YYYY-MM-DD') < dayjs(task.endDate).format('YYYY-MM-DD');
+        const isExc = isEarlyOrOnTime
+            ? (existingEval?.evaluatedBy && existingEval?.isExceeded !== undefined ? existingEval.isExceeded : (isBeforeDeadlineDay && qRate === 100))
+            : false;
         const bonus = existingEval?.bonusScore || 0;
 
         setEvalQualityRate(qRate);
@@ -5897,8 +5900,7 @@ const SchedulePage = () => {
                                     value={evalProgressRate} 
                                     onChange={(v) => {
                                         setEvalProgressRate(v);
-                                        // Nếu hoàn thành sớm/đúng hạn và đạt 100% chất lượng -> gợi ý vượt yêu cầu
-                                        if (v === 100 && evalQualityRate === 100) setEvalIsExceeded(true);
+                                        if (v < 100) setEvalIsExceeded(false);
                                     }}
                                     style={{ width: '100%' }}
                                 >
@@ -5920,7 +5922,7 @@ const SchedulePage = () => {
                                     onChange={(v) => {
                                         setEvalQualityRate(v);
                                         setEvalRating(Math.min(5, Math.max(1, Math.round(v / 20))));
-                                        if (v === 100 && evalProgressRate === 100) setEvalIsExceeded(true);
+                                        if (v < 100) setEvalIsExceeded(false);
                                     }}
                                     style={{ width: '100%' }}
                                 >

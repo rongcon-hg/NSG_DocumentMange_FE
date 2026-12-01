@@ -580,19 +580,23 @@ export default function PhuLuc1BReport({
     onChangeState({ ...pl1bState, notes: newNotes });
   };
 
-  // Lọc chỉ các công việc hoàn thành vượt tiến độ / vượt chỉ tiêu
+  // Lọc chỉ các công việc hoàn thành vượt tiến độ / vượt chỉ tiêu (không bao gồm công việc trễ/quá hạn)
   const earlyTasks = useMemo(() => {
     return details.filter((t) => {
-      if (t.isExceeded) return true;
-      if (t.isEarly) return true;
-      if (Number(t.bonusScore) > 0) return true;
+      if (t.isLate || t.isOverdue || (t.workingDaysLate && t.workingDaysLate > 0) || (t.daysLate && t.daysLate > 0) || t.isOnTime === false) {
+        return false;
+      }
       const deadlineRaw = t.subtaskInfo?.endDate || t.endDate || t.deadline;
       const compDateRaw = t.subtaskInfo?.completedAt || t.completedAt;
       if (compDateRaw && deadlineRaw) {
-        const compDay = new Date(compDateRaw).toISOString().slice(0, 10);
-        const endDay = new Date(deadlineRaw).toISOString().slice(0, 10);
+        const compDay = dayjs(compDateRaw).format('YYYY-MM-DD');
+        const endDay = dayjs(deadlineRaw).format('YYYY-MM-DD');
+        if (compDay > endDay) return false;
         if (compDay < endDay) return true;
       }
+      if (t.isExceeded && compDateRaw) return true;
+      if (t.isEarly && compDateRaw) return true;
+      if (Number(t.bonusScore) > 0 && compDateRaw) return true;
       return false;
     });
   }, [details]);
