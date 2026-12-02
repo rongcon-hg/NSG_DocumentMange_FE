@@ -425,11 +425,18 @@ const SchedulePage = () => {
 
     const canManageSubtasks = useMemo(() => {
         if (!selectedTask) return false;
-        const isCreator = (selectedTask.createdBy?._id || selectedTask.createdBy) === userId;
-        const isAssignee = selectedTask.assignees?.some(a => (a._id || a) === userId);
-        const isAdminOrManager = ['admin', 'manager', 'cappho'].includes(userRole);
-        return isCreator || isAssignee || isAdminOrManager;
-    }, [selectedTask, userId, userRole]);
+        const isTaskCreator = String(selectedTask.createdBy?._id || selectedTask.createdBy || '') === String(userId);
+        const isMainAssignee = Array.isArray(selectedTask.assignees) && selectedTask.assignees.some(a => String(a._id || a) === String(userId));
+        const isStrictManager = ['admin', 'manager'].includes(normalizedRole) || isBgh;
+        return isTaskCreator || isMainAssignee || isStrictManager;
+    }, [selectedTask, userId, normalizedRole, isBgh]);
+
+    const canDeleteSelectedSubtasks = useMemo(() => {
+        if (!selectedTask) return false;
+        const isTaskCreator = String(selectedTask.createdBy?._id || selectedTask.createdBy || '') === String(userId);
+        const isStrictManager = ['admin', 'manager'].includes(normalizedRole) || isBgh;
+        return isTaskCreator || isStrictManager;
+    }, [selectedTask, userId, normalizedRole, isBgh]);
 
     const handleToggleSubtaskStatus = async (task, subtask) => {
         const subAssignees = getSubtaskAssigneesList(subtask);
@@ -896,8 +903,10 @@ const SchedulePage = () => {
     const isAdminOrManager = ['admin', 'manager'].includes(normalizedRole) || isBgh;
     const canChangeTaskTime = !editingTask || isCreator || isAssignee || isAdminOrManager || ['cappho'].includes(normalizedRole);
     const canEditAssignees = !editingTask || isCreator || isAssignee || isAdminOrManager || ['cappho'].includes(normalizedRole);
-    const canDeleteTask = editingTask && isCreator && editingTask.status !== 'DONE';
+    const canDeleteTask = editingTask && (isCreator || isAdminOrManager) && editingTask.status !== 'DONE';
     const canOverrideAllDone = !editingTask || isCreator || isAdminOrManager;
+    const canAddSubtaskInModal = !editingTask || isCreator || isAdminOrManager || isAssignee;
+    const canRemoveSubtaskOrMembers = !editingTask || isCreator || isAdminOrManager;
 
     // Danh sách người dùng được phép nhìn thấy để giao việc/phối hợp theo phân quyền hạn:
     // - Manager & BGH: thấy hết toàn bộ người dùng
@@ -1828,7 +1837,17 @@ const SchedulePage = () => {
 
     // Helper đồng bộ người thực hiện của 1 công việc con trong form modal
     const handleUpdateFormSubtaskAssignees = (subIdx, newIds) => {
-        const cleanIds = Array.from(new Set((newIds || []).filter(Boolean).map(String)));
+        let cleanIds = Array.from(new Set((newIds || []).filter(Boolean).map(String)));
+        const targetFormSub = formSubtasks[subIdx];
+        if (editingTask && targetFormSub?._id && !canRemoveSubtaskOrMembers) {
+            const origSub = (editingTask.subtasks || []).find(s => String(s._id) === String(targetFormSub._id));
+            const origIds = origSub ? getSubtaskAssigneesList(origSub).map(a => String(a._id || a)) : [];
+            const removedSaved = origIds.filter(id => !cleanIds.includes(id));
+            if (removedSaved.length > 0) {
+                message.warning("Chỉ người tạo công việc hoặc Manager mới được xóa người thực hiện đã phân công khỏi việc con.");
+                cleanIds = Array.from(new Set([...origIds, ...cleanIds]));
+            }
+        }
         setFormSubtasks(prev => prev.map((item, i) => {
             if (i !== subIdx) return item;
             const newUsers = cleanIds.map(id => {
@@ -2102,8 +2121,8 @@ const SchedulePage = () => {
             message.warning("Công việc đã hoàn thành, không thể xóa.");
             return;
         }
-        if (!isCreator) {
-            message.error("Chỉ người tạo công việc mới có quyền xóa công việc này.");
+        if (!isCreator && !isAdminOrManager) {
+            message.error("Chỉ người tạo công việc hoặc Manager mới có quyền xóa công việc này.");
             return;
         }
 
@@ -4340,7 +4359,7 @@ const SchedulePage = () => {
                                             </Tag>
                                         )}
                                     </div>
-                                    {editingTask?.status !== 'DONE' && (
+                                    {editingTask?.status !== 'DONE' && canAddSubtaskInModal && (
                                         <div className="space-y-2 mb-3">
                                             <Row gutter={[8, 8]}>
                                                 <Col xs={24} sm={9}>
@@ -4450,7 +4469,7 @@ const SchedulePage = () => {
                                     )}
 
                                     {formSubtasks.length > 0 ? (
-                                        <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+                                        <div className="space-y-2 max-h-[460px] overflow-y-auto pr-0.5">
                                             {formSubtasks.map((st, idx) => {
                                                 const subAssignees = getSubtaskAssigneesList(st);
                                                 const isMultiSub = subAssignees.length > 1;
@@ -4538,22 +4557,25 @@ const SchedulePage = () => {
                                                                             <Option value="DONE">Hoàn thành</Option>
                                                                         </Select>
                                                                     )}
-                                                                    <Button 
-                                                                        size="small" 
-                                                                        type="text" 
-                                                                        danger 
-                                                                        icon={<DeleteOutlined />} 
-                                                                        onClick={() => {
-                                                                            setFormSubtasks(prev => prev.filter((_, i) => i !== idx));
-                                                                            if (expandedFormSubtaskIdx === idx) setExpandedFormSubtaskIdx(null);
-                                                                        }}
-                                                                    />
+                                                                    {(!st._id || canRemoveSubtaskOrMembers) && (
+                                                                        <Button 
+                                                                            size="small" 
+                                                                            type="text" 
+                                                                            danger 
+                                                                            icon={<DeleteOutlined />} 
+                                                                            title="Xóa công việc con"
+                                                                            onClick={() => {
+                                                                                setFormSubtasks(prev => prev.filter((_, i) => i !== idx));
+                                                                                if (expandedFormSubtaskIdx === idx) setExpandedFormSubtaskIdx(null);
+                                                                            }}
+                                                                        />
+                                                                    )}
                                                                 </Space>
                                                             )}
                                                         </div>
 
-                                                        {/* Cho phép thêm/chỉnh trực tiếp người thực hiện cho từng việc con (kể cả khi chưa có hoặc mới có 1 người) */}
-                                                        {editingTask?.status !== 'DONE' && (
+                                                        {/* Cho phép thêm/chỉnh trực tiếp người thực hiện cho từng việc con (chỉ người tạo / Manager mới được gỡ người khác) */}
+                                                        {editingTask?.status !== 'DONE' && canAddSubtaskInModal && (
                                                             <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-100">
                                                                 <span className="text-[11px] font-medium text-slate-600 whitespace-nowrap">
                                                                     Người thực hiện:
@@ -4561,12 +4583,12 @@ const SchedulePage = () => {
                                                                 <Select
                                                                     mode="multiple"
                                                                     size="small"
-                                                                    allowClear
-                                                                    maxTagCount="responsive"
+                                                                    allowClear={canRemoveSubtaskOrMembers || !st._id}
+                                                                    maxTagCount={5}
                                                                     placeholder="Chọn người thực hiện việc con..."
                                                                     value={subAssigneeIds}
                                                                     onChange={(newIds) => handleUpdateFormSubtaskAssignees(idx, newIds)}
-                                                                    className="flex-1 min-w-[200px] text-[11px]"
+                                                                    className="flex-1 min-w-[200px] text-xs"
                                                                     showSearch
                                                                     optionFilterProp="label"
                                                                     filterOption={filterUserOption}
@@ -4593,7 +4615,7 @@ const SchedulePage = () => {
                                                                     </span>
                                                                 </div>
 
-                                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                                                <div className="grid grid-cols-1 gap-2.5">
                                                                     {subAssigneeIds.map(aId => {
                                                                         const uObj = users.find(u => String(u._id) === aId) || subAssignees.find(u => String(u._id || u) === aId);
                                                                         const uName = (typeof uObj === 'object' && uObj?.name) ? uObj.name : 'Thành viên';
@@ -4604,16 +4626,16 @@ const SchedulePage = () => {
                                                                         const canEditMember = isMe || canOverrideAllDone;
 
                                                                         return (
-                                                                            <div key={aId} className="p-2 bg-white rounded border border-slate-200 space-y-1.5">
+                                                                            <div key={aId} className="p-2.5 bg-white rounded-md border border-slate-200 space-y-2">
                                                                                 <div className="flex items-center justify-between gap-2">
-                                                                                    <span className="font-semibold text-[11px] text-slate-800 truncate">
-                                                                                        {uName} {isMe && <Tag color="purple" className="text-[9px] m-0 px-1">Bạn</Tag>}
+                                                                                    <span className="font-semibold text-xs text-slate-800 truncate">
+                                                                                        {uName} {isMe && <Tag color="purple" className="text-[10px] m-0 px-1.5">Bạn</Tag>}
                                                                                     </span>
                                                                                     <Select
                                                                                         size="small"
                                                                                         disabled={!canEditMember}
                                                                                         value={curSt}
-                                                                                        className="w-28 text-[11px]"
+                                                                                        className="w-36 text-xs flex-shrink-0"
                                                                                         onChange={(newVal) => {
                                                                                             setFormSubtasks(prev => prev.map((item, i) => {
                                                                                                 if (i !== idx) return item;
@@ -4646,10 +4668,10 @@ const SchedulePage = () => {
                                                                                         <Option value="DONE">✓ Hoàn thành</Option>
                                                                                     </Select>
                                                                                 </div>
-                                                                                <Input
-                                                                                    size="small"
+                                                                                <Input.TextArea
+                                                                                    autoSize={{ minRows: 2, maxRows: 4 }}
                                                                                     disabled={!canEditMember}
-                                                                                    placeholder="Báo cáo kết quả hoàn thành riêng..."
+                                                                                    placeholder="Nhập báo cáo kết quả hoàn thành riêng..."
                                                                                     value={curRep}
                                                                                     onChange={(e) => {
                                                                                         const val = e.target.value;
@@ -4665,7 +4687,7 @@ const SchedulePage = () => {
                                                                                             return { ...item, assigneeStatuses: list };
                                                                                         }));
                                                                                     }}
-                                                                                    className="text-[11px]"
+                                                                                    className="text-xs rounded-md"
                                                                                 />
                                                                             </div>
                                                                         );
@@ -5232,7 +5254,7 @@ const SchedulePage = () => {
                                                                                 size="small"
                                                                                 value={st}
                                                                                 onChange={(val) => handleQuickChangeAssigneeStatus(selectedTask, String(aId), val)}
-                                                                                className="w-28 text-xs"
+                                                                                className="w-36 text-xs"
                                                                             >
                                                                                 <Option value="TODO"><span className="text-slate-500">Chưa làm</span></Option>
                                                                                 <Option value="IN_PROGRESS"><span className="text-blue-600 font-medium">Đang làm</span></Option>
@@ -5569,7 +5591,7 @@ const SchedulePage = () => {
                                                                             size="small" 
                                                                             value={st.status} 
                                                                             onChange={(val) => handleChangeSubtaskStatus(selectedTask, st, val)}
-                                                                            className="w-28 text-xs"
+                                                                            className="w-36 text-xs"
                                                                             disabled={!canEditThisSubtask}
                                                                         >
                                                                             <Option value="TODO"><span className="text-gray-600">Chưa làm</span></Option>
@@ -5579,32 +5601,32 @@ const SchedulePage = () => {
                                                                     )}
 
                                                                     {canManageSubtasks && (
-                                                                        <>
+                                                                        <Button 
+                                                                            size="small" 
+                                                                            type="text" 
+                                                                            icon={<EditOutlined />} 
+                                                                            onClick={() => handleOpenEditSubtask(selectedTask, st)} 
+                                                                            className="text-slate-500 hover:text-blue-600"
+                                                                            title="Chỉnh sửa việc con"
+                                                                        />
+                                                                    )}
+                                                                    {canDeleteSelectedSubtasks && (
+                                                                        <Popconfirm
+                                                                            title="Xóa công việc con?"
+                                                                            description="Bạn có chắc chắn muốn xóa việc con này?"
+                                                                            onConfirm={() => handleDeleteSubtask(selectedTask, st._id)}
+                                                                            okText="Xóa"
+                                                                            cancelText="Hủy"
+                                                                            okButtonProps={{ danger: true }}
+                                                                        >
                                                                             <Button 
                                                                                 size="small" 
                                                                                 type="text" 
-                                                                                icon={<EditOutlined />} 
-                                                                                onClick={() => handleOpenEditSubtask(selectedTask, st)} 
-                                                                                className="text-slate-500 hover:text-blue-600"
-                                                                                title="Chỉnh sửa việc con"
+                                                                                danger 
+                                                                                icon={<DeleteOutlined />} 
+                                                                                title="Xóa việc con"
                                                                             />
-                                                                            <Popconfirm
-                                                                                title="Xóa công việc con?"
-                                                                                description="Bạn có chắc chắn muốn xóa việc con này?"
-                                                                                onConfirm={() => handleDeleteSubtask(selectedTask, st._id)}
-                                                                                okText="Xóa"
-                                                                                cancelText="Hủy"
-                                                                                okButtonProps={{ danger: true }}
-                                                                            >
-                                                                                <Button 
-                                                                                    size="small" 
-                                                                                    type="text" 
-                                                                                    danger 
-                                                                                    icon={<DeleteOutlined />} 
-                                                                                    title="Xóa việc con"
-                                                                                />
-                                                                            </Popconfirm>
-                                                                        </>
+                                                                        </Popconfirm>
                                                                     )}
                                                                 </>
                                                             )}
@@ -5650,7 +5672,7 @@ const SchedulePage = () => {
                                                                                                 size="small"
                                                                                                 value={mSt}
                                                                                                 onChange={(val) => handleQuickChangeSubtaskMemberStatus(selectedTask, st, aId, val)}
-                                                                                                className="w-28 text-[11px]"
+                                                                                                className="w-36 text-xs"
                                                                                             >
                                                                                                 <Option value="TODO"><span className="text-slate-500">Chưa làm</span></Option>
                                                                                                 <Option value="IN_PROGRESS"><span className="text-blue-600">Đang làm</span></Option>
