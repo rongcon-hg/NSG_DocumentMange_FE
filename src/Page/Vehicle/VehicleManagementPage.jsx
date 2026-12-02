@@ -1269,6 +1269,13 @@ const VehicleManagementPage = () => {
         record.assignedDispatcher === currentUser?._id ||
         !record.assignedDispatcher);
 
+    // Người đăng ký đơn cũng có thể xác nhận bắt đầu đi và đã về
+    const isRequesterOfTrip =
+      record.requester?._id === currentUser?._id ||
+      record.requester === currentUser?._id ||
+      record.createdBy?._id === currentUser?._id ||
+      record.createdBy === currentUser?._id;
+
     // Quyền chỉnh sửa đơn: Người tạo sửa khi PENDING; Admin/Manager có thể sửa bất kỳ lúc nào khi chưa hoàn thành
     const canEditTrip =
       (record.approvalStatus === "PENDING" && (isRequesterOfTrip || isAdminOrManager)) ||
@@ -1280,13 +1287,6 @@ const VehicleManagementPage = () => {
       (currentDriver &&
         record.assignedDriver &&
         (record.assignedDriver._id === currentDriver._id || record.assignedDriver === currentDriver._id));
-
-    // Người đăng ký đơn cũng có thể xác nhận bắt đầu đi và đã về
-    const isRequesterOfTrip =
-      record.requester?._id === currentUser?._id ||
-      record.requester === currentUser?._id ||
-      record.createdBy?._id === currentUser?._id ||
-      record.createdBy === currentUser?._id;
 
     const canConfirmTrip = isAssignedDriverOfTrip || isRequesterOfTrip;
 
