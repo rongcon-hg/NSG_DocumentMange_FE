@@ -61,7 +61,7 @@ const KpiOverviewWidget = ({ refreshKey }) => {
         }
     }, []);
 
-    const isBGH = currentUserRole === 'admin' || currentUserRole === 'manager' || userDeptCode === 'BGH';
+    const isBGH = currentUserRole === 'admin' || currentUserRole === 'manager' || currentUserRole === 'bgh' || userDeptCode === 'BGH';
     const isCapTruong = !isBGH && (currentUserRole === 'captruong' || currentUserRole === 'staff');
     const isChuyenVien = !isBGH && !isCapTruong;
 

@@ -58,6 +58,7 @@ const CreateUserPage = () => {
   const roles = useMemo(() => {
     const list = [
       { _id: 'manager', name: 'Quản lý hệ thống (Manager)', color: 'purple' },
+      { _id: 'bgh', name: 'Ban Giám hiệu', color: 'gold' },
       { _id: 'staff', name: 'Cấp trưởng', color: 'blue' },
       { _id: 'cappho', name: 'Cấp phó', color: 'cyan' },
       { _id: 'chuyenvien', name: 'GV-VC', color: 'green' },
@@ -393,8 +394,21 @@ const CreateUserPage = () => {
                             ["TTCM", "TPCM", "TTBM", "TPBM", "TCM", "BM", "GV", "CV", "NV"].includes(code) ||
                             /^(giảng viên|chuyên viên|nhân viên|viên chức|kế toán|thủ quỹ|văn thư|thư ký)/i.test(name);
 
-                          if (isInternalTeam) {
+                          const isFormer =
+                            name.includes("nguyên") ||
+                            name.includes("cựu") ||
+                            ["NHT", "NPHT"].includes(code);
+                          const isBgh =
+                            !isFormer &&
+                            (["HT", "PHT", "QHT"].includes(code) ||
+                              name.includes("quyền hiệu trưởng") ||
+                              name.includes("phó hiệu trưởng") ||
+                              (name.includes("hiệu trưởng") && !name.includes("trợ lý") && !name.includes("thư ký")));
+
+                          if (isFormer || isInternalTeam) {
                             form.setFieldsValue({ role: "chuyenvien" });
+                          } else if (isBgh) {
+                            form.setFieldsValue({ role: "bgh" });
                           } else if (["PTK", "PTP", "PBT", "PGD", "PTB"].includes(code) || /^(phó\s+(trưởng|giám đốc|bí thư)|phó\s+trưởng\s+(phòng|khoa|ban|trung tâm))/i.test(name) || (name.includes("phó") && !name.includes("phó hiệu trưởng"))) {
                             form.setFieldsValue({ role: "cappho" });
                           } else if (["TP", "TK", "GD", "BT", "TB"].includes(code) || /^(trưởng\s+(phòng|khoa|ban|trung tâm|trạm)|giám đốc|bí thư\s+đoàn)/i.test(name) || name.includes("trưởng phòng") || name.includes("trưởng khoa") || name.includes("trưởng ban") || name.includes("trưởng trung tâm")) {

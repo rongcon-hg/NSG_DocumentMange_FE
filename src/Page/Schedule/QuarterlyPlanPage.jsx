@@ -382,10 +382,12 @@ const QuarterlyPlanPage = () => {
 
   const isFormer = userPositionName.includes('nguyên') || userPositionName.includes('cựu');
 
-  // Kiểm tra Ban Giám hiệu: có trong danh sách bghUsers hoặc chức vụ chứa "hiệu trưởng" đương nhiệm
+  // Kiểm tra Ban Giám hiệu: có role 'bgh', thuộc bghUsers, hoặc chức vụ chứa "hiệu trưởng" đương nhiệm
   const isBgh =
     !isFormer &&
-    (bghUsers.some((u) => String(u._id) === currentUserId) ||
+    (currentUser?.role === 'bgh' ||
+      userProfile?.role === 'bgh' ||
+      bghUsers.some((u) => String(u._id) === currentUserId) ||
       userPositionName.includes('hiệu trưởng') ||
       userPositionName.includes('ban giám hiệu'));
 

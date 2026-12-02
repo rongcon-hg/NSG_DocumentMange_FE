@@ -482,7 +482,7 @@ const TaskReportPage = () => {
     }, [currentUserRole]);
 
     const isBGH = useMemo(() => {
-        if (currentUserRole === 'admin' || currentUserRole === 'manager') return true;
+        if (currentUserRole === 'admin' || currentUserRole === 'manager' || currentUserRole === 'bgh') return true;
         if (userDeptCode === 'BGH') return true;
         if (currentUserObj && isBghUser(currentUserObj)) return true;
         return false;

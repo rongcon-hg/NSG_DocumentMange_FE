@@ -75,6 +75,7 @@ const UserListPage = () => {
   const displayRoles = [
     { _id: "admin", name: "Quản trị viên (Admin)" },
     { _id: "manager", name: "Manager" },
+    { _id: "bgh", name: "Ban Giám hiệu" },
     { _id: "staff", name: "Cấp trưởng" },
     { _id: "cappho", name: "Cấp phó" },
     { _id: "chuyenvien", name: "GV-VC" },
@@ -85,6 +86,7 @@ const UserListPage = () => {
   const assignableRoles = useMemo(() => {
     const list = [
       { _id: "manager", name: "Manager" },
+      { _id: "bgh", name: "Ban Giám hiệu" },
       { _id: "staff", name: "Cấp trưởng" },
       { _id: "cappho", name: "Cấp phó" },
       { _id: "chuyenvien", name: "GV-VC" },
@@ -530,7 +532,7 @@ const UserListPage = () => {
       if (i === 0) note = "1. Các cột có dấu (*) là thông tin bắt buộc phải có.";
       else if (i === 1) note = "2. Cột Đơn vị / Phòng ban: nhập đúng tên theo danh mục tại sheet này.";
       else if (i === 2) note = "3. Cột Chức vụ: nhập đúng tên theo danh mục tại sheet này.";
-      else if (i === 3) note = "4. Cột Vai trò có thể nhập: Manager, Cấp trưởng, Cấp phó, GV-VC (hoặc Chuyên viên).";
+      else if (i === 3) note = "4. Cột Vai trò có thể nhập: Manager, Ban Giám hiệu (bgh), Cấp trưởng, Cấp phó, GV-VC (hoặc Chuyên viên).";
       else if (i === 4) note = "5. Cột Mật khẩu nếu để trống thì hệ thống sẽ tự đặt mặc định là 123456.";
 
       refData.push({
@@ -571,6 +573,7 @@ const UserListPage = () => {
       return currentUserRole === "admin" ? "admin" : null;
     }
     if (s.includes("manager") || s.includes("quan ly")) return "manager";
+    if (s.includes("ban giam hieu") || s === "bgh" || s.includes("hieu truong")) return "bgh";
     if (s.includes("truong") || s === "staff" || s.includes("cap truong")) return "staff";
     if (s.includes("pho") || s === "cappho" || s.includes("cap pho")) return "cappho";
     if (
@@ -956,6 +959,9 @@ const UserListPage = () => {
         if (role === "admin") {
           return <Tag color="red" className="font-semibold">Quản trị viên (Admin)</Tag>;
         }
+        if (role === "bgh") {
+          return <Tag color="gold" className="font-semibold">Ban Giám hiệu</Tag>;
+        }
         const roleObj = displayRoles.find(r => r._id === role);
         return roleObj ? roleObj.name : role;
       } 
@@ -1277,8 +1283,21 @@ const UserListPage = () => {
                     ["TTCM", "TPCM", "TTBM", "TPBM", "TCM", "BM", "GV", "CV", "NV"].includes(code) ||
                     /^(giảng viên|chuyên viên|nhân viên|viên chức|kế toán|thủ quỹ|văn thư|thư ký)/i.test(name);
 
-                  if (isInternalTeam) {
+                  const isFormer =
+                    name.includes("nguyên") ||
+                    name.includes("cựu") ||
+                    ["NHT", "NPHT"].includes(code);
+                  const isBgh =
+                    !isFormer &&
+                    (["HT", "PHT", "QHT"].includes(code) ||
+                      name.includes("quyền hiệu trưởng") ||
+                      name.includes("phó hiệu trưởng") ||
+                      (name.includes("hiệu trưởng") && !name.includes("trợ lý") && !name.includes("thư ký")));
+
+                  if (isFormer || isInternalTeam) {
                     form.setFieldsValue({ role: "chuyenvien" });
+                  } else if (isBgh) {
+                    form.setFieldsValue({ role: "bgh" });
                   } else if (["PTK", "PTP", "PBT", "PGD", "PTB"].includes(code) || /^(phó\s+(trưởng|giám đốc|bí thư)|phó\s+trưởng\s+(phòng|khoa|ban|trung tâm))/i.test(name) || (name.includes("phó") && !name.includes("phó hiệu trưởng"))) {
                     form.setFieldsValue({ role: "cappho" });
                   } else if (["TP", "TK", "GD", "BT", "TB"].includes(code) || /^(trưởng\s+(phòng|khoa|ban|trung tâm|trạm)|giám đốc|bí thư\s+đoàn)/i.test(name) || name.includes("trưởng phòng") || name.includes("trưởng khoa") || name.includes("trưởng ban") || name.includes("trưởng trung tâm")) {

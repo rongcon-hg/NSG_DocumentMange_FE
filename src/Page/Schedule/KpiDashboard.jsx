@@ -142,7 +142,7 @@ const KpiDashboard = () => {
                             setUserDeptId(dId || null);
                             setUserDeptCode(dCode || null);
 
-                            const isUserBGH = role === 'admin' || role === 'manager' || dCode === 'BGH';
+                            const isUserBGH = role === 'admin' || role === 'manager' || role === 'bgh' || dCode === 'BGH';
                             if (!isUserBGH && dId) {
                                 setSelectedDept(dId);
                             }
@@ -157,8 +157,8 @@ const KpiDashboard = () => {
         }
     }, []);
 
-    // Nhóm BGH gồm: vai trò admin, manager, hoặc phòng ban BGH
-    const isBGH = currentUserRole === 'admin' || currentUserRole === 'manager' || userDeptCode === 'BGH';
+    // Nhóm BGH gồm: vai trò admin, manager, bgh, hoặc phòng ban BGH
+    const isBGH = currentUserRole === 'admin' || currentUserRole === 'manager' || currentUserRole === 'bgh' || userDeptCode === 'BGH';
     const isCapTruong = currentUserRole === 'staff' || currentUserRole === 'captruong';
     const isChuyenVien = currentUserRole === 'chuyenvien';
     const canEvaluate = isBGH || isCapTruong || currentUserRole === 'cappho';

@@ -58,7 +58,7 @@ const Sidebar = ({ mobileOpen, onMobileClose, onMenuItemClick }) => {
   const isAdmin = userRole === "admin" || userRole === "manager" || currentUserData?.role === "admin" || currentUserData?.role === "manager";
   const isRealAdmin = userRole === "admin" || currentUserData?.role === "admin";
   const isManager = userRole === "manager" || currentUserData?.role === "manager";
-  const isActualBGH = isBghUser(currentUserData) || userDepartmentCode === "BGH";
+  const isActualBGH = isBghUser(currentUserData) || userRole === "bgh" || userDepartmentCode === "BGH";
   const isBGH = isActualBGH || isAdmin;
 
   // Quyền phân loại người dùng:
@@ -156,8 +156,8 @@ const Sidebar = ({ mobileOpen, onMobileClose, onMenuItemClick }) => {
   useEffect(() => {
     let interval;
     const fetchBghInReviewCount = async () => {
-      // Check if user is BGH (departmentCode === "BGH" or is admin/manager)
-      const isBGHUser = userDepartmentCode === "BGH" || isAdmin;
+      // Check if user is BGH (role === "bgh", departmentCode === "BGH", or is admin/manager)
+      const isBGHUser = userRole === "bgh" || userDepartmentCode === "BGH" || isAdmin;
       if (isBGHUser && userId) {
         try {
           const count = await getInReviewReplyCount(userId);

@@ -21,6 +21,11 @@ export const isBghUser = (u) => {
   // Cựu lãnh đạo không thuộc BGH đương nhiệm
   if (isFormerLeader(u)) return false;
 
+  // Nhóm quyền riêng 'bgh'
+  if (String(u.role || "").toLowerCase() === "bgh") {
+    return true;
+  }
+
   const deptCode = (u.department?.departmentCode || "").toUpperCase();
   const deptName = (u.department?.departmentName || "").toLowerCase();
   const posName = (u.position?.positionName || "").toLowerCase();
