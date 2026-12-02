@@ -1826,16 +1826,78 @@ const SchedulePage = () => {
         setIsModalVisible(true);
     };
 
+    // Helper đồng bộ người thực hiện của 1 công việc con trong form modal
+    const handleUpdateFormSubtaskAssignees = (subIdx, newIds) => {
+        const cleanIds = Array.from(new Set((newIds || []).filter(Boolean).map(String)));
+        setFormSubtasks(prev => prev.map((item, i) => {
+            if (i !== subIdx) return item;
+            const newUsers = cleanIds.map(id => {
+                const u = users.find(usr => String(usr._id) === id);
+                return u ? { _id: u._id, name: u.name, email: u.email } : id;
+            });
+            const oldSts = Array.isArray(item.assigneeStatuses) ? item.assigneeStatuses : [];
+            const mergedSts = cleanIds.map(id => {
+                const ex = oldSts.find(s => String(s.user?._id || s.user) === id);
+                if (ex) return { ...ex, user: id };
+                const initSt = (cleanIds.length === 1 && item.status) ? item.status : 'TODO';
+                return {
+                    user: id,
+                    status: initSt,
+                    resultReport: '',
+                    completedAt: initSt === 'DONE' ? new Date() : null
+                };
+            });
+            let nextStatus = item.status || 'TODO';
+            if (cleanIds.length > 1) {
+                const allD = mergedSts.length > 0 && mergedSts.every(s => s.status === 'DONE');
+                const allT = mergedSts.length === 0 || mergedSts.every(s => s.status === 'TODO');
+                nextStatus = allD ? 'DONE' : (allT ? 'TODO' : 'IN_PROGRESS');
+            }
+            return {
+                ...item,
+                assignee: newUsers[0] || null,
+                assignees: newUsers,
+                assigneeStatuses: mergedSts,
+                status: nextStatus
+            };
+        }));
+    };
+
     const handleOk = async (overrideMissingReason = null) => {
         try {
             // Chuẩn hóa lý do đính kèm truyền vào (loại bỏ event object hoặc [object Object])
             const cleanOverrideReason = cleanMissingAttachmentReason(overrideMissingReason);
             const values = await form.validateFields();
 
+            const pendingTitle = (tempSubtaskTitle || '').trim();
+            const pendingAssigneeIds = Array.isArray(tempSubtaskAssignees)
+                ? tempSubtaskAssignees.filter(Boolean).map(String)
+                : [];
+            if (!pendingTitle && pendingAssigneeIds.length > 0) {
+                message.warning("Bạn đã chọn người thực hiện ở dòng thêm việc con nhưng chưa nhập tiêu đề việc con (hoặc hãy chọn trực tiếp ở ô Người thực hiện trên từng việc con bên dưới).");
+                return;
+            }
+
+            let effectiveFormSubtasks = [...formSubtasks];
+            if (pendingTitle) {
+                const pendingUsers = pendingAssigneeIds.map(id => {
+                    const u = users.find(usr => String(usr._id) === id);
+                    return u ? { _id: u._id, name: u.name, email: u.email } : id;
+                });
+                effectiveFormSubtasks.push({
+                    title: pendingTitle,
+                    assignee: pendingUsers[0] || null,
+                    assignees: pendingUsers,
+                    assigneeStatuses: pendingAssigneeIds.map(id => ({ user: id, status: 'TODO', resultReport: '' })),
+                    endDate: tempSubtaskEndDate ? tempSubtaskEndDate.toDate() : null,
+                    status: 'TODO'
+                });
+            }
+
             // Kiểm tra ràng buộc khi hoàn thành công việc
             if (values.status === 'DONE') {
-                if (formSubtasks.length > 0) {
-                    const hasUnfinished = formSubtasks.some(s => s.status !== 'DONE');
+                if (effectiveFormSubtasks.length > 0) {
+                    const hasUnfinished = effectiveFormSubtasks.some(s => s.status !== 'DONE');
                     if (hasUnfinished) {
                         message.error("Không thể hoàn thành công việc lớn khi còn công việc con chưa hoàn thành. Vui lòng hoàn thành tất cả công việc con trước!");
                         return;
@@ -1884,7 +1946,7 @@ const SchedulePage = () => {
             if (missingReasonVal && values.status === 'DONE') {
                 formData.append("missingAttachmentReason", missingReasonVal);
             }
-            const cleanedSubtasks = formSubtasks.map(s => {
+            const cleanedSubtasks = effectiveFormSubtasks.map(s => {
                 const subAssignees = getSubtaskAssigneesList(s).map(a => String(a._id || a));
                 const cleanedSubStatuses = Array.isArray(s.assigneeStatuses)
                     ? s.assigneeStatuses
@@ -2010,6 +2072,9 @@ const SchedulePage = () => {
                 await createTask(formData);
                 message.success("Thêm công việc thành công!");
             }
+            setTempSubtaskTitle('');
+            setTempSubtaskAssignees([]);
+            setTempSubtaskEndDate(null);
             setIsModalVisible(false);
             setIsMissingAttachmentModalVisible(false);
             setMissingAttachmentReasonInput('');
@@ -2052,7 +2117,10 @@ const SchedulePage = () => {
                 try {
                     await deleteTask(editingTask._id);
                     message.success("Đã xóa công việc thành công!");
-                    setIsModalVisible(false);
+                    setTempSubtaskTitle('');
+            setTempSubtaskAssignees([]);
+            setTempSubtaskEndDate(null);
+            setIsModalVisible(false);
                     loadTasks();
                 } catch (error) {
                     message.error(error.response?.data?.message || "Lỗi khi xóa công việc");
@@ -4316,7 +4384,7 @@ const SchedulePage = () => {
                                                         optionFilterProp="label"
                                                         filterOption={filterUserOption}
                                                         value={tempSubtaskAssignees}
-                                                        onChange={val => setTempSubtaskAssignees(val || [])}
+                                                        onChange={val => setTempSubtaskAssignees((val || []).map(String))}
                                                         className="w-full"
                                                     >
                                                         {userGroups.map(group => (
@@ -4324,7 +4392,7 @@ const SchedulePage = () => {
                                                                 {group.users.map(u => {
                                                                     const labelStr = `${u.name} (${u.email})`;
                                                                     return (
-                                                                        <Option key={u._id} value={u._id} label={labelStr} name={u.name || ""}>
+                                                                        <Option key={u._id} value={String(u._id)} label={labelStr} name={u.name || ""}>
                                                                             {u.name}
                                                                         </Option>
                                                                     );
@@ -4484,6 +4552,38 @@ const SchedulePage = () => {
                                                             )}
                                                         </div>
 
+                                                        {/* Cho phép thêm/chỉnh trực tiếp người thực hiện cho từng việc con (kể cả khi chưa có hoặc mới có 1 người) */}
+                                                        {editingTask?.status !== 'DONE' && (
+                                                            <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-100">
+                                                                <span className="text-[11px] font-medium text-slate-600 whitespace-nowrap">
+                                                                    Người thực hiện:
+                                                                </span>
+                                                                <Select
+                                                                    mode="multiple"
+                                                                    size="small"
+                                                                    allowClear
+                                                                    maxTagCount="responsive"
+                                                                    placeholder="Chọn người thực hiện việc con..."
+                                                                    value={subAssigneeIds}
+                                                                    onChange={(newIds) => handleUpdateFormSubtaskAssignees(idx, newIds)}
+                                                                    className="flex-1 min-w-[200px] text-[11px]"
+                                                                    showSearch
+                                                                    optionFilterProp="label"
+                                                                    filterOption={filterUserOption}
+                                                                >
+                                                                    {userGroups.map(group => (
+                                                                        <Select.OptGroup key={group.key} label={group.label}>
+                                                                            {group.users.map(u => (
+                                                                                <Option key={u._id} value={String(u._id)} label={`${u.name} (${u.email})`} name={u.name || ""}>
+                                                                                    {u.name}
+                                                                                </Option>
+                                                                            ))}
+                                                                        </Select.OptGroup>
+                                                                    ))}
+                                                                </Select>
+                                                            </div>
+                                                        )}
+
                                                         {/* Khu vực quản lý tiến độ & báo cáo kết quả từng thành viên trong việc con (chế độ nhiều người) */}
                                                         {isMultiSub && isExpanded && editingTask?.status !== 'DONE' && (
                                                             <div className="mt-2 pt-2 border-t border-slate-100 bg-slate-50/70 p-2 rounded space-y-2">
@@ -4491,53 +4591,6 @@ const SchedulePage = () => {
                                                                     <span className="text-[11px] font-semibold text-slate-700">
                                                                         Tiến độ & Báo cáo kết quả từng người ({subAssignees.length} người):
                                                                     </span>
-                                                                    <div className="flex items-center gap-1.5">
-                                                                        <Select
-                                                                            mode="multiple"
-                                                                            size="small"
-                                                                            maxTagCount="responsive"
-                                                                            placeholder="Chỉnh người làm..."
-                                                                            value={subAssigneeIds}
-                                                                            onChange={(newIds) => {
-                                                                                const cleanIds = (newIds || []).map(String);
-                                                                                setFormSubtasks(prev => prev.map((item, i) => {
-                                                                                    if (i !== idx) return item;
-                                                                                    const newUsers = cleanIds.map(id => {
-                                                                                        const u = users.find(usr => String(usr._id) === id);
-                                                                                        return u ? { _id: u._id, name: u.name, email: u.email } : id;
-                                                                                    });
-                                                                                    const oldSts = Array.isArray(item.assigneeStatuses) ? item.assigneeStatuses : [];
-                                                                                    const mergedSts = cleanIds.map(id => {
-                                                                                        const ex = oldSts.find(s => String(s.user?._id || s.user) === id);
-                                                                                        return ex ? { ...ex, user: id } : { user: id, status: 'TODO', resultReport: '' };
-                                                                                    });
-                                                                                    const allD = mergedSts.length > 0 && mergedSts.every(s => s.status === 'DONE');
-                                                                                    const allT = mergedSts.length === 0 || mergedSts.every(s => s.status === 'TODO');
-                                                                                    return {
-                                                                                        ...item,
-                                                                                        assignee: newUsers[0] || null,
-                                                                                        assignees: newUsers,
-                                                                                        assigneeStatuses: mergedSts,
-                                                                                        status: allD ? 'DONE' : (allT ? 'TODO' : 'IN_PROGRESS')
-                                                                                    };
-                                                                                }));
-                                                                            }}
-                                                                            className="min-w-[180px] text-[11px]"
-                                                                            showSearch
-                                                                            optionFilterProp="label"
-                                                                            filterOption={filterUserOption}
-                                                                        >
-                                                                            {userGroups.map(group => (
-                                                                                <Select.OptGroup key={group.key} label={group.label}>
-                                                                                    {group.users.map(u => (
-                                                                                        <Option key={u._id} value={String(u._id)} label={`${u.name} (${u.email})`} name={u.name || ""}>
-                                                                                            {u.name}
-                                                                                        </Option>
-                                                                                    ))}
-                                                                                </Select.OptGroup>
-                                                                            ))}
-                                                                        </Select>
-                                                                    </div>
                                                                 </div>
 
                                                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
