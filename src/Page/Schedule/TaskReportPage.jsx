@@ -16,7 +16,7 @@ import { jwtDecode } from 'jwt-decode';
 import { getKpiStats, evaluateTask } from '../../api/taskApi';
 import { getAllDepartments } from '../../api/DepartmentAPI';
 import { getAllUsers, getUserInfo } from '../../api/auth';
-import { getPhuLuc1BRecords, saveOrSubmitPhuLuc1B, approvePhuLuc1B, undoApprovePhuLuc1B } from '../../api/pl1bApi';
+import { getPhuLuc1BRecords, saveOrSubmitPhuLuc1B, approvePhuLuc1B, undoApprovePhuLuc1B, markPhuLuc1BNotificationsRead } from '../../api/pl1bApi';
 import { categorizeUsers, isBghUser } from '../../utils/userClassification';
 import { useNotificationContext } from '../../context/NotificationContext';
 import { removeVietnameseTones as removeAccents } from '../../utils/stringUtils';
@@ -75,6 +75,17 @@ const TaskReportPage = () => {
             setReportType('PL4');
         }
     }, [searchParams]);
+
+    // Tự động đánh dấu đã đọc các thông báo Phụ lục 1B khi người dùng mở trang Báo cáo / Xuất DMCV -> iCPV
+    useEffect(() => {
+        if (reportType === 'PL1B' || reportType === 'IPCV') {
+            markPhuLuc1BNotificationsRead().then((res) => {
+                if (res?.modifiedCount > 0 && refetchNotificationCounts) {
+                    refetchNotificationCounts();
+                }
+            });
+        }
+    }, [reportType]);
 
     // State lưu điểm tự đánh giá Phụ lục 1B (Mẫu 01-B) theo từng nhân sự & kỳ đánh giá
     const [pl1bStore, setPl1bStore] = useState(() => {

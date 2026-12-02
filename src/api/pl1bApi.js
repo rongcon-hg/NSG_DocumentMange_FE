@@ -44,3 +44,12 @@ export const undoApprovePhuLuc1B = async (payload) => {
     throw error.response?.data || error;
   }
 };
+
+export const markPhuLuc1BNotificationsRead = async () => {
+  try {
+    const res = await axiosInstance.post("/api/pl1b/mark-read");
+    return res.data;
+  } catch (error) {
+    return { success: false, modifiedCount: 0 };
+  }
+};
