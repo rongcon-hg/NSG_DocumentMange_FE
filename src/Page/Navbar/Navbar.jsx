@@ -80,7 +80,7 @@ const Sidebar = ({ mobileOpen, onMobileClose, onMenuItemClick }) => {
     (!isActualBGH && !isAdmin && !isCapTruong && !isCapPho);
 
   const isChuyenVien = isGvCv;
-  const isStaff = !isGvCv && ["staff", "cappho", "captruong"].includes(userRole);
+  const isStaff = !isGvCv && ["bgh", "staff", "cappho", "captruong"].includes(userRole);
 
   // Mọi vai trò đều có thể truy cập phân hệ Thi đua - Khen thưởng (để Thêm & Tra cứu thành tích)
   const canAccessEmulation = true;

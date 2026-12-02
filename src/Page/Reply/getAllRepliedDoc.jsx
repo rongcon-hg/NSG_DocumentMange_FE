@@ -673,7 +673,7 @@ const RepliedDocList = () => {
                 <span className="hidden sm:inline text-xs">Xem chi tiết</span>
               </Button>
             </Tooltip>
-            {["staff", "cappho", "chuyenvien"].includes(userRole) && record.replyBy === userId && record.status !== "approved" && (
+            {["bgh", "staff", "captruong", "cappho", "chuyenvien"].includes(userRole) && record.replyBy === userId && record.status !== "approved" && (
               <>
                 <Tooltip title="Cập nhật lại">
                   <Button

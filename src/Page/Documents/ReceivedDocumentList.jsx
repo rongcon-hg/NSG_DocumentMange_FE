@@ -971,7 +971,7 @@ const ReceivedDocumentList = () => {
                 </Button>
               </Tooltip>
             )}
-            {userRole === 'staff' && (
+            {["bgh", "staff", "captruong"].includes(userRole) && (
               <Tooltip title="Chuyển tiếp">
                 <Button
                   type="default"
@@ -1720,7 +1720,7 @@ const ReceivedDocumentList = () => {
                     if (forwardScope === "internal") {
                       return uDeptId && currentDeptId && uDeptId === currentDeptId;
                     } else {
-                      return u.role === "staff"; // Cấp trưởng khác
+                      return ["bgh", "staff", "captruong"].includes(u.role); // BGH & Cấp trưởng khác
                     }
                   });
 
@@ -1772,7 +1772,7 @@ const ReceivedDocumentList = () => {
                     if (forwardScope === "internal") {
                       return uDeptId && currentDeptId && uDeptId === currentDeptId;
                     } else {
-                      return u.role === "staff"; // Cấp trưởng khác
+                      return ["bgh", "staff", "captruong"].includes(u.role); // BGH & Cấp trưởng khác
                     }
                   });
 
@@ -1822,7 +1822,7 @@ const ReceivedDocumentList = () => {
                     if (forwardScope === "internal") {
                       return uDeptId && currentDeptId && uDeptId === currentDeptId;
                     } else {
-                      return u.role === "staff"; // Cấp trưởng khác
+                      return ["bgh", "staff", "captruong"].includes(u.role); // BGH & Cấp trưởng khác
                     }
                   })
                   .map((u) => (

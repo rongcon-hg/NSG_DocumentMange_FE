@@ -542,7 +542,7 @@ const ReportPage = () => {
       render: (numOfPages) => numOfPages || "N/A",
       width: 80,
     },
-    ...(!["staff", "cappho", "chuyenvien"].includes(userRole)
+    ...(["admin", "manager"].includes(userRole)
       ? [
           {
             title: "Kiểu văn bản",

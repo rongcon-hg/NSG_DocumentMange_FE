@@ -979,7 +979,7 @@ const SentDocumentList = () => {
       render: (numOfPages) => numOfPages || "N/A",
       width: 80,
     },
-    ...(!["staff", "cappho", "chuyenvien"].includes(userRole)
+    ...(["admin", "manager"].includes(userRole)
       ? [
         {
           title: "Kiểu văn bản",
@@ -1195,7 +1195,7 @@ const SentDocumentList = () => {
         if (!currentUserId) return null;
 
         const isSender = (typeof record.sentBy === "object" ? record.sentBy?._id : record.sentBy) === currentUserId;
-        const canEditDelete = userRole === "admin" || (isSender && !["staff", "cappho", "chuyenvien"].includes(userRole));
+        const canEditDelete = userRole === "admin" || (isSender && ["admin", "manager"].includes(userRole));
 
         return (
           <div className="flex flex-row flex-wrap sm:flex-col gap-2 items-center justify-center">

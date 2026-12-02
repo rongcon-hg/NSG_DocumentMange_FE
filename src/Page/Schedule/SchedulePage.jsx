@@ -2811,7 +2811,7 @@ const SchedulePage = () => {
               className: "action-col", fixed: "right", align: "center",
               render: (_, record) => {
                   const canEvaluate = record.status === 'DONE' && userRole !== 'chuyenvien' && (
-                      ['admin', 'manager', 'cappho'].includes(userRole) ||
+                      ['admin', 'manager', 'bgh', 'cappho'].includes(userRole) || isBgh ||
                       (record.createdBy && (record.createdBy._id === userId || record.createdBy === userId))
                   );
 
@@ -5168,7 +5168,7 @@ const SchedulePage = () => {
                             <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
                                 <div className="flex justify-between items-center mb-2">
                                     <strong className="text-blue-800 flex items-center gap-1.5"><TrophyOutlined /> Đánh giá nghiệm thu KPI:</strong>
-                                    {(['admin', 'manager', 'cappho'].includes(userRole) || (selectedTask.createdBy && (selectedTask.createdBy._id === userId || selectedTask.createdBy === userId))) && (
+                                    {(['admin', 'manager', 'bgh', 'cappho'].includes(userRole) || isBgh || (selectedTask.createdBy && (selectedTask.createdBy._id === userId || selectedTask.createdBy === userId))) && (
                                         <Button size="small" type="primary" onClick={() => handleOpenEvaluate(selectedTask)}>
                                             {selectedTask.evaluation ? "Đánh giá lại" : "Chấm điểm ngay"}
                                         </Button>
