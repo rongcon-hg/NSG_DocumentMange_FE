@@ -12,13 +12,20 @@ const DEFAULT_INVITE_LINK = "https://bot.zaloplatforms.com/groups/invite/bot.jrR
 
 const EVENT_ITEMS = [
   { key: "docNew", label: "Văn bản đến mới ban hành", desc: "Thông báo khi có văn bản đến mới gửi tới đơn vị/cá nhân" },
-  { key: "docReview", label: "Trình ký & Xét duyệt văn bản", desc: "Thông báo khi trình ký lên BGH hoặc khi Quản lý/BGH duyệt, từ chối" },
-  { key: "taskAssign", label: "Giao công việc mới", desc: "Thông báo ngay khi cán bộ được phân công chủ trì hoặc phối hợp công việc" },
+  { key: "docReview", label: "Trình ký & Xét duyệt văn bản", desc: "Thông báo toàn bộ trạng thái trình ký (/getAllRepliedDoc) và trình ký số tới các cá nhân liên quan" },
+  { key: "taskAssign", label: "Giao việc, cập nhật & việc con / Phụ lục 1B", desc: "Thông báo khi giao việc mới, cập nhật tiến độ, việc con, đánh giá KPI và Phụ lục 1B" },
   { key: "taskDeadline", label: "Cảnh báo hạn công việc", desc: "Nhắc nhở công việc sắp đến hạn hoặc đã quá hạn xử lý" },
   { key: "workSchedule", label: "Lịch công tác tuần", desc: "Thông báo khi Ban Giám hiệu phê duyệt hoặc ban hành lịch công tác tuần mới" },
+  { key: "meeting", label: "Phòng họp số & nhắc lịch họp", desc: "Thông báo mời họp, cập nhật trạng thái/lịch họp và nhắc trước giờ họp" },
+  { key: "vehicle", label: "Đăng ký & điều phối xe công tác", desc: "Thông báo tới BGH, người đăng ký, điều phối và tài xế khi có đơn xe hoặc thay đổi trạng thái" },
+  { key: "onlineRecord", label: "Hồ sơ trực tuyến", desc: "Thông báo cho người tiếp nhận và người nộp khi gửi mới, chuyển tiếp hoặc có kết quả xử lý hồ sơ" },
+  { key: "training", label: "Học tập & Bồi dưỡng", desc: "Thông báo khi đăng ký, duyệt hồ sơ và cập nhật báo cáo kết quả bồi dưỡng" },
+  { key: "quarterlyPlan", label: "Kế hoạch công tác quý", desc: "Thông báo phân công đầu việc, đồng bộ tiến độ và nhắc hạn kế hoạch quý" },
   { key: "emulation", label: "Thi đua - Khen thưởng", desc: "Thông báo tiến độ xét duyệt hồ sơ đề nghị thi đua khen thưởng" },
   { key: "legalBasis", label: "Căn cứ pháp luật (Hiệu lực văn bản)", desc: "Thông báo khi văn bản quy phạm pháp luật bắt đầu có hiệu lực hoặc hết hiệu lực" },
-  { key: "mention", label: "Nhắc tên (@mention) trong thảo luận", desc: "Thông báo khi được đồng nghiệp nhắc tên trong trao đổi công việc/văn bản" },
+  { key: "mention", label: "Thảo luận & Nhắc tên (@mention)", desc: "Thông báo khi được đồng nghiệp nhắc tên hoặc có ý kiến trao đổi mới trong công việc/văn bản" },
+  { key: "directMessage", label: "Tin nhắn trao đổi trực tiếp", desc: "Thông báo khi có tin nhắn mới gửi trực tiếp tới cán bộ" },
+  { key: "handover", label: "Bàn giao công việc & văn bản", desc: "Thông báo cho người bàn giao và người tiếp nhận khi thực hiện bàn giao nhiệm vụ" },
 ];
 
 const ZaloConfigPage = () => {
@@ -88,9 +95,16 @@ const ZaloConfigPage = () => {
           event_taskAssign: events.taskAssign !== false,
           event_taskDeadline: events.taskDeadline !== false,
           event_workSchedule: events.workSchedule !== false,
+          event_meeting: events.meeting !== false,
+          event_vehicle: events.vehicle !== false,
+          event_onlineRecord: events.onlineRecord !== false,
+          event_training: events.training !== false,
+          event_quarterlyPlan: events.quarterlyPlan !== false,
           event_emulation: events.emulation !== false,
           event_legalBasis: events.legalBasis !== false,
           event_mention: events.mention !== false,
+          event_directMessage: events.directMessage !== false,
+          event_handover: events.handover !== false,
         });
       }
     } catch (error) {
@@ -156,9 +170,16 @@ const ZaloConfigPage = () => {
           taskAssign: values.event_taskAssign !== false,
           taskDeadline: values.event_taskDeadline !== false,
           workSchedule: values.event_workSchedule !== false,
+          meeting: values.event_meeting !== false,
+          vehicle: values.event_vehicle !== false,
+          onlineRecord: values.event_onlineRecord !== false,
+          training: values.event_training !== false,
+          quarterlyPlan: values.event_quarterlyPlan !== false,
           emulation: values.event_emulation !== false,
           legalBasis: values.event_legalBasis !== false,
           mention: values.event_mention !== false,
+          directMessage: values.event_directMessage !== false,
+          handover: values.event_handover !== false,
         },
         templateIds: {
           mention: values.templateMention,
