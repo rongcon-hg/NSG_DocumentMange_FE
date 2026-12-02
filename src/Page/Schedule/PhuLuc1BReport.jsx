@@ -583,11 +583,11 @@ export default function PhuLuc1BReport({
   // Lọc chỉ các công việc hoàn thành vượt tiến độ / vượt chỉ tiêu (không bao gồm công việc trễ/quá hạn)
   const earlyTasks = useMemo(() => {
     return details.filter((t) => {
-      if (t.isLate || t.isOverdue || (t.workingDaysLate && t.workingDaysLate > 0) || (t.daysLate && t.daysLate > 0) || t.isOnTime === false) {
-        return false;
-      }
       const deadlineRaw = t.subtaskInfo?.endDate || t.endDate || t.deadline;
       const compDateRaw = t.subtaskInfo?.completedAt || t.completedAt;
+      if (t.isLate || t.isOverdue || (t.workingDaysLate && t.workingDaysLate > 0) || (t.daysLate && t.daysLate > 0) || (Boolean(compDateRaw) && t.isOnTime === false)) {
+        return false;
+      }
       if (compDateRaw && deadlineRaw) {
         const compDay = dayjs(compDateRaw).format('YYYY-MM-DD');
         const endDay = dayjs(deadlineRaw).format('YYYY-MM-DD');

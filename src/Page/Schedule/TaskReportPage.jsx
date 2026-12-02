@@ -963,7 +963,7 @@ const TaskReportPage = () => {
                     isOverdueOrLate = true;
                 }
             }
-            if (t.isLate || t.isOverdue || (t.workingDaysLate && t.workingDaysLate > 0) || (t.daysLate && t.daysLate > 0) || t.isOnTime === false) {
+            if (t.isLate || t.isOverdue || (t.workingDaysLate && t.workingDaysLate > 0) || (t.daysLate && t.daysLate > 0) || (Boolean(compDay) && t.isOnTime === false)) {
                 isOverdueOrLate = true;
             }
 
@@ -1617,7 +1617,8 @@ const TaskReportPage = () => {
             details.forEach(t => {
                 const title = t.subtaskInfo?.title ? `${t.title} (Việc con: ${t.subtaskInfo.title})` : (t.title || '');
                 const output = t.outputResult || '';
-                const deadline = t.endDate ? dayjs(t.endDate).format('D/M/YYYY') : '';
+                const deadlineRaw = t.subtaskInfo?.endDate || t.endDate;
+                const deadline = deadlineRaw ? dayjs(deadlineRaw).format('D/M/YYYY') : '';
                 const taskStartDate = t.subtaskInfo?.startDate || t.startDate;
                 const isFromOct2026 = taskStartDate ? (new Date(taskStartDate) >= new Date('2026-10-01T00:00:00.000Z')) : true;
                 const typeName = isFromOct2026 ? 'Thường xuyên' : (t.taskTypeName || (t.taskType === 'URGENT' ? 'Đột xuất' : 'Thường xuyên'));
@@ -2051,11 +2052,11 @@ const TaskReportPage = () => {
         const userPosition = user.position?.positionName || 'Chuyên viên';
         const details = record.details || [];
         const isTaskEarly = (t) => {
-            if (t.isLate || t.isOverdue || (t.workingDaysLate && t.workingDaysLate > 0) || (t.daysLate && t.daysLate > 0) || t.isOnTime === false) {
-                return false;
-            }
             const deadlineRaw = t.subtaskInfo?.endDate || t.endDate;
             const compDateRaw = t.subtaskInfo?.completedAt || t.completedAt;
+            if (t.isLate || t.isOverdue || (t.workingDaysLate && t.workingDaysLate > 0) || (t.daysLate && t.daysLate > 0) || (Boolean(compDateRaw) && t.isOnTime === false)) {
+                return false;
+            }
             if (compDateRaw && deadlineRaw) {
                 const compDay = dayjs(compDateRaw).format('YYYY-MM-DD');
                 const endDay = dayjs(deadlineRaw).format('YYYY-MM-DD');
@@ -2216,7 +2217,7 @@ const TaskReportPage = () => {
                                                 isOverdueOrLate = true;
                                             }
                                         }
-                                        if (t.isLate || t.isOverdue || (t.workingDaysLate && t.workingDaysLate > 0) || (t.daysLate && t.daysLate > 0) || t.isOnTime === false) {
+                                        if (t.isLate || t.isOverdue || (t.workingDaysLate && t.workingDaysLate > 0) || (t.daysLate && t.daysLate > 0) || (Boolean(compDay) && t.isOnTime === false)) {
                                             isOverdueOrLate = true;
                                         }
 
@@ -2583,7 +2584,8 @@ const TaskReportPage = () => {
                                             ? String(t.maxPossibleScore).replace('.', ',') 
                                             : (base * (t.difficultyRate || 1.0)).toFixed(1).replace('.', ',');
                                         const typeName = isFromOct2026 ? 'Thường xuyên' : (t.taskTypeName || (t.taskType === 'URGENT' ? 'Đột xuất' : 'Thường xuyên'));
-                                        const deadline = t.endDate ? dayjs(t.endDate).format('D/M/YYYY') : '';
+                                        const deadlineRaw = t.subtaskInfo?.endDate || t.endDate;
+                const deadline = deadlineRaw ? dayjs(deadlineRaw).format('D/M/YYYY') : '';
                                         const deptCode = user.department?.departmentCode || 'H29.60.01';
                                         const proof = (t.files && t.files.length > 0) ? t.files.map(f => f.fileName || f.name).join(', ') : '';
                                         const evaluationPeriodStr = periodType === 'QUARTER' 
