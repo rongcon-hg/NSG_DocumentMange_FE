@@ -369,12 +369,16 @@ const WorkSchedulePage = () => {
     const tab = searchParams.get('tab');
 
     if (tab && ['upcoming', 'past', 'pending', 'my_registered'].includes(tab)) {
-      if (hideMyRegisteredTab && (tab === 'pending' || tab === 'my_registered')) {
+      if (tab === 'my_registered' && hideMyRegisteredTab) {
+        setActiveTab('upcoming');
+      } else if (tab === 'pending' && userRoleInfo?.canApprove === false) {
         setActiveTab('upcoming');
       } else {
         setActiveTab(tab);
       }
-    } else if (!tab && (activeTab === 'pending' || activeTab === 'my_registered') && hideMyRegisteredTab) {
+    } else if (!tab && activeTab === 'my_registered' && hideMyRegisteredTab) {
+      setActiveTab('upcoming');
+    } else if (!tab && activeTab === 'pending' && userRoleInfo?.canApprove === false) {
       setActiveTab('upcoming');
     }
     const action = searchParams.get('action');
@@ -383,7 +387,7 @@ const WorkSchedulePage = () => {
         handleOpenCreate();
       }, 150);
     }
-  }, [searchParams, hideMyRegisteredTab]);
+  }, [searchParams, hideMyRegisteredTab, userRoleInfo?.canApprove]);
 
 
   useEffect(() => {
@@ -1620,14 +1624,14 @@ const WorkSchedulePage = () => {
                   },
                 ]
               : []),
-            ...(!isManagerUser && canApprove
+            ...(canApprove
               ? [
                   {
                     key: 'pending',
                     label: (
                       <span className="flex items-center gap-1.5 font-semibold text-xs sm:text-sm px-1">
                         <ClockCircleTwoTone twoToneColor="#faad14" />
-                        {isAdminUser ? 'Lịch đăng ký / Chờ xét duyệt' : 'Chờ xét duyệt'}
+                        {(isAdminUser || isManagerUser) ? 'Lịch đăng ký / Chờ xét duyệt' : 'Chờ xét duyệt'}
                         {pendingCount > 0 && (
                           <Badge count={pendingCount} size="small" className="ml-1" />
                         )}
@@ -1639,8 +1643,8 @@ const WorkSchedulePage = () => {
           ]}
         />
 
-        {/* Bộ lọc trạng thái cho Tab Lịch tôi đã đăng ký và Tab Chờ xét duyệt của Admin */}
-        {((activeTab === 'my_registered' && !hideMyRegisteredTab) || (activeTab === 'pending' && isAdminUser)) && (
+        {/* Bộ lọc trạng thái cho Tab Lịch tôi đã đăng ký và Tab Chờ xét duyệt của Admin / Manager */}
+        {((activeTab === 'my_registered' && !hideMyRegisteredTab) || (activeTab === 'pending' && (isAdminUser || isManagerUser))) && (
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 mt-2 mb-4 space-y-2">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
               <div className="flex items-center gap-2">

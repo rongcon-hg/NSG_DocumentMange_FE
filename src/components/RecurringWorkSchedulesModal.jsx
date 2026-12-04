@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Modal,
   Table,
@@ -198,7 +198,11 @@ const RecurringWorkSchedulesModal = ({ open, onCancel, onSuccess }) => {
     }
   };
 
+  const runningRef = useRef(false);
+
   const handleRunNow = async (id) => {
+    if (runningRef.current) return;
+    runningRef.current = true;
     try {
       setExecutingId(id);
       const res = await runRecurringWorkScheduleNow(id);
@@ -208,6 +212,7 @@ const RecurringWorkSchedulesModal = ({ open, onCancel, onSuccess }) => {
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể thực thi sinh lịch.');
     } finally {
+      runningRef.current = false;
       setExecutingId(null);
     }
   };
@@ -349,6 +354,7 @@ const RecurringWorkSchedulesModal = ({ open, onCancel, onSuccess }) => {
               size="small"
               icon={<PlayCircleOutlined className="text-xs" />}
               loading={executingId === r._id}
+              disabled={Boolean(executingId)}
               onClick={() => handleRunNow(r._id)}
               className="bg-emerald-600 hover:bg-emerald-700 h-7 w-7 p-0 flex items-center justify-center border-none shadow-2xs"
             />
