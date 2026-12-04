@@ -167,7 +167,8 @@ const WorkSchedulePage = () => {
   const [activeTab, setActiveTab] = useState('upcoming'); // 'upcoming', 'past', 'pending', 'my_registered'
   const [schedules, setSchedules] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [fetchError, setFetchError] = useState(false);
+  const [fetchError, setFetchError] = useState(null);
+  const loadReqIdRef = useRef(0);
   const [userRoleInfo, setUserRoleInfo] = useState({});
   const [pendingCount, setPendingCount] = useState(0);
   const [bghUsers, setBghUsers] = useState([]);
@@ -263,26 +264,33 @@ const WorkSchedulePage = () => {
     fetchBgh();
   }, []);
 
-  // Load Data
-  const loadData = async (overrideStatus = null) => {
+  // Load Data (song song fetch lịch + pending-count và chống ghi đè kết quả cũ khi chuyển tab nhanh)
+  const loadData = async (overrideStatus = null, overrideFilters = null) => {
+    const reqId = ++loadReqIdRef.current;
     try {
       setLoading(true);
-      setFetchError(false);
+      setFetchError(null);
+
+      const effectiveKeyword = overrideFilters?.keyword !== undefined ? overrideFilters.keyword : keyword;
+      const effectiveDateRange = overrideFilters?.dateRange !== undefined ? overrideFilters.dateRange : dateRange;
+
       const params = { tab: activeTab };
-      if (keyword.trim()) params.keyword = keyword.trim();
-      if (dateRange && dateRange[0] && dateRange[1]) {
-        params.startDate = dateRange[0].format('YYYY-MM-DD');
-        params.endDate = dateRange[1].format('YYYY-MM-DD');
+      if (effectiveKeyword && effectiveKeyword.trim()) params.keyword = effectiveKeyword.trim();
+      if (effectiveDateRange && effectiveDateRange[0] && effectiveDateRange[1]) {
+        params.startDate = effectiveDateRange[0].format('YYYY-MM-DD');
+        params.endDate = effectiveDateRange[1].format('YYYY-MM-DD');
       }
       if (activeTab === 'pending') {
+        const validOverride = typeof overrideStatus === 'string' ? overrideStatus : null;
         if (isAdminUser) {
-          const statusToUse = overrideStatus !== null ? overrideStatus : approvalStatusFilter;
+          const statusToUse = validOverride !== null ? validOverride : approvalStatusFilter;
           params.status = statusToUse || 'ALL';
         } else {
           params.status = 'PENDING';
         }
       } else if (activeTab === 'my_registered') {
-        const statusToUse = overrideStatus !== null ? overrideStatus : approvalStatusFilter;
+        const validOverride = typeof overrideStatus === 'string' ? overrideStatus : null;
+        const statusToUse = validOverride !== null ? validOverride : approvalStatusFilter;
         if (statusToUse && statusToUse !== 'ALL') {
           params.status = statusToUse;
         } else {
@@ -290,23 +298,50 @@ const WorkSchedulePage = () => {
         }
       }
 
-      const res = await getWorkSchedules(params);
+      const [res] = await Promise.all([
+        getWorkSchedules(params),
+        loadPendingCount(),
+      ]);
+      if (reqId !== loadReqIdRef.current) return;
+
       if (res && res.success) {
         setSchedules(res.data || []);
         if (res.userRoleInfo) {
           setUserRoleInfo(res.userRoleInfo);
         }
       }
-
-      // Load pending count if BGH/Manager
-      loadPendingCount();
     } catch (error) {
-      setFetchError(true);
-      if (error.response?.status !== 404) {
-        message.error('Không thể tải dữ liệu lịch công tác.');
+      if (reqId !== loadReqIdRef.current) return;
+      const status = error.response?.status;
+      if (status === 404) {
+        setFetchError({
+          type: 'warning',
+          title: 'Máy chủ Backend đang trong quá trình cập nhật',
+          description: "Tính năng Lịch công tác trên hệ thống máy chủ (API /api/work-schedules) đang được cập nhật. Vui lòng bấm 'Thử lại' sau ít phút.",
+        });
+      } else if (status === 429) {
+        setFetchError({
+          type: 'warning',
+          title: 'Hệ thống đang có nhiều lượt truy cập cùng lúc',
+          description: "Yêu cầu tải lịch công tác tạm thời vượt giới hạn truy cập (HTTP 429). Vui lòng đợi vài giây rồi bấm 'Thử lại'.",
+        });
+      } else if (!error.response) {
+        setFetchError({
+          type: 'error',
+          title: 'Không thể kết nối tới máy chủ',
+          description: "Kết nối mạng hoặc phản hồi từ máy chủ bị gián đoạn. Vui lòng bấm 'Thử lại' để tải lại dữ liệu lịch công tác.",
+        });
+      } else {
+        setFetchError({
+          type: 'error',
+          title: `Không thể tải dữ liệu lịch công tác (HTTP ${status})`,
+          description: error.response?.data?.message || "Đã xảy ra lỗi khi tải danh sách lịch công tác. Vui lòng bấm 'Thử lại'.",
+        });
       }
     } finally {
-      setLoading(false);
+      if (reqId === loadReqIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -365,9 +400,7 @@ const WorkSchedulePage = () => {
     setKeyword('');
     setDateRange(null);
     setCurrentPage(1);
-    setTimeout(() => {
-      loadData();
-    }, 50);
+    loadData(null, { keyword: '', dateRange: null });
   };
 
   // Open Create Modal
@@ -1456,7 +1489,7 @@ const WorkSchedulePage = () => {
 
             <Button
               icon={<ReloadOutlined />}
-              onClick={loadData}
+              onClick={() => loadData()}
               loading={loading}
               className="text-xs sm:text-sm h-9 flex-1 sm:flex-none"
             >
@@ -1671,12 +1704,12 @@ const WorkSchedulePage = () => {
         {/* Banner thông báo trạng thái đồng bộ nếu có lỗi kết nối backend */}
         {fetchError && (
           <Alert
-            type="warning"
+            type={fetchError.type || 'warning'}
             showIcon
-            message="Máy chủ Backend đang trong quá trình cập nhật"
-            description="Tính năng Lịch công tác trên hệ thống máy chủ (API /api/work-schedules) đang được cập nhật. Vui lòng bấm 'Thử lại' sau khi máy chủ hoàn tất hoặc liên hệ quản trị viên."
+            message={fetchError.title}
+            description={fetchError.description}
             action={
-              <Button size="small" type="primary" onClick={loadData} className="bg-amber-600 border-none text-xs">
+              <Button size="small" type="primary" onClick={() => loadData()} className="bg-amber-600 border-none text-xs">
                 Thử lại
               </Button>
             }
