@@ -24,7 +24,7 @@ export const formatFileName = (str) => {
   
   // Remove special characters, replace them with nothing or underscore
   // Notice we removed _ from the regex so it doesn't get removed.
-  str = str.replace(/!|@|%|\^|\*|\(|\)|\+|\=|\<|\>|\?|\/|,|\:|\;|\'|\"|\&|\#|\[|\]|~|\$|`|{|}|\||\\/g, "");
+  str = str.replace(/[!@%^*()+=<>?/,:'";&#[\]~$`{}|\\]/g, "");
   
   // Replace multiple spaces with a single space, then trim
   str = str.replace(/ +/g, " ");

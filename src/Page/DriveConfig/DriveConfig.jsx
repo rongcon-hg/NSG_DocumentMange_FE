@@ -83,7 +83,7 @@ const DriveConfig = () => {
           if (parsed.private_key) {
             finalPrivateKey = parsed.private_key;
           }
-        } catch (e) {}
+        } catch { /* ignore non-JSON private key */ }
       }
 
       const res = await axiosInstance.post('/api/drive-config/test', {

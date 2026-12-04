@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Popover, Avatar, Badge, Spin, Tooltip, Input } from "antd";
 import {
   TeamOutlined,
-  UserOutlined,
   ReloadOutlined,
   SearchOutlined,
   MessageOutlined,
@@ -105,7 +104,7 @@ const OnlineUsersWidget = () => {
             uid = payload.userId || payload.id;
             urole = payload.role;
           }
-        } catch (e) {}
+        } catch { /* ignore invalid jwt */ }
       }
 
       if (cookieUser) {
@@ -117,7 +116,7 @@ const OnlineUsersWidget = () => {
           } else {
             uname = decodeURIComponent(cookieUser);
           }
-        } catch (e) {
+        } catch {
           uname = decodeURIComponent(cookieUser);
         }
       }
@@ -128,7 +127,7 @@ const OnlineUsersWidget = () => {
         name: uname,
         role: urole,
       };
-    } catch (e) {
+    } catch {
       return null;
     }
   })();
@@ -147,7 +146,7 @@ const OnlineUsersWidget = () => {
           recentChatMap: res.data.recentChatMap || {},
         });
       }
-    } catch (e) {
+    } catch {
       // ignore
     }
   };
@@ -159,7 +158,7 @@ const OnlineUsersWidget = () => {
       let res;
       try {
         res = await axiosInstance.post("/authen/heartbeat");
-      } catch (postErr) {
+      } catch {
         res = await axiosInstance.get("/authen/online-users");
       }
 

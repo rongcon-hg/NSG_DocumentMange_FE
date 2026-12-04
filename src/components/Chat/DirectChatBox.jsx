@@ -1,13 +1,10 @@
-import React, { useState, useEffect, useRef } from "react";
-import { Avatar, Input, Button, Spin, Tooltip, Badge, message as antMessage } from "antd";
+/* eslint-disable react/prop-types */
+import { useState, useEffect, useRef } from "react";
+import { Avatar, Input, Button, Spin, Tooltip, message as antMessage } from "antd";
 import {
   CloseOutlined,
   SendOutlined,
   MinusOutlined,
-  UserOutlined,
-  CheckOutlined,
-  ArrowsAltOutlined,
-  ShrinkOutlined,
 } from "@ant-design/icons";
 import axiosInstance from "../../api/axiosInstance";
 

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from "react";
-import { Card, Upload, Button, message, Spin, Typography, Radio, Tooltip, Modal, Input, Alert, Descriptions, Tag, Select } from "antd";
-import { UploadOutlined, HighlightOutlined, LeftOutlined, RightOutlined, PlusOutlined, DeleteOutlined, SafetyCertificateOutlined, UsbOutlined, CheckCircleOutlined, InfoCircleOutlined, FormOutlined, ScissorOutlined } from "@ant-design/icons";
+import { useState, useEffect, useRef } from "react";
+import { Card, Upload, Button, message, Spin, Typography, Radio, Modal, Input, Alert, Tag, Select } from "antd";
+import { UploadOutlined, HighlightOutlined, LeftOutlined, RightOutlined, DeleteOutlined, SafetyCertificateOutlined, UsbOutlined, CheckCircleOutlined, InfoCircleOutlined, FormOutlined, ScissorOutlined } from "@ant-design/icons";
 import { Document, Page, pdfjs } from "react-pdf";
 import { Rnd } from "react-rnd";
 import axios from "axios";
@@ -11,7 +11,7 @@ import "react-pdf/dist/Page/TextLayer.css";
 
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
-const { Title, Text } = Typography;
+const { Title } = Typography;
 const API_URL = import.meta.env.VITE_API_URL;
 
 const SignDocument = () => {
@@ -28,13 +28,12 @@ const SignDocument = () => {
   // Rnd state - Array of signatures
   const [signaturesPos, setSignaturesPos] = useState([]);
   const [signatureType, setSignatureType] = useState("DIGITAL_SIGNATURE"); // DIGITAL_SIGNATURE | ELECTRONIC_SIGNATURE
-  const [currentUser, setCurrentUser] = useState(null);
   
   // USB Token Modal states
   const [isTokenModalVisible, setIsTokenModalVisible] = useState(false);
   const [tokenPin, setTokenPin] = useState("");
-  const [submittingToken, setSubmittingToken] = useState(false);
-  const [localServiceAvailable, setLocalServiceAvailable] = useState(null);
+  const [submittingToken] = useState(false);
+  const [, setLocalServiceAvailable] = useState(null);
   const [detectedCert, setDetectedCert] = useState({
     subject: "TRƯỜNG CAO ĐẲNG BÁCH KHOA NAM SÀI GÒN",
     issuer: "Viettel-CA SHA2 / Viettel Group",
@@ -98,7 +97,7 @@ const SignDocument = () => {
             setDetectedCert(certData.certificate);
           }
         }
-      } catch (e) {
+      } catch {
         // bỏ qua nếu chưa bật Local Service
       }
     } catch (error) {
@@ -125,7 +124,7 @@ const SignDocument = () => {
           responseType: "blob"
         });
         setPdfFile(URL.createObjectURL(res.data));
-      } catch (e) {
+      } catch {
         message.error("Lỗi khi chuyển Word sang PDF để xem trước.");
       } finally {
         setLoading(false);
@@ -357,7 +356,7 @@ const SignDocument = () => {
     executeSign(true);
   };
 
-  const executeSign = async (isToken = false) => {
+  const executeSign = async () => {
     await submitSignedPdfToServer(file, false);
   };
 

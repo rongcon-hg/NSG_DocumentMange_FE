@@ -379,7 +379,7 @@ const VehicleManagementPage = () => {
         try {
           const dec = jwtDecode(token);
           uId = dec.userId || dec._id || dec.id;
-        } catch (e) {}
+        } catch { /* ignore invalid token */ }
       }
 
       try {

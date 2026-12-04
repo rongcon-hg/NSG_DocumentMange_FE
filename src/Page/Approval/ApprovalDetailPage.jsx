@@ -1,18 +1,16 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Card,
   Button,
   Tag,
   Typography,
   Spin,
-  Space,
   Modal,
   Input,
   message,
   Descriptions,
   Timeline,
   Alert,
-  Divider,
   Radio,
   Popconfirm
 } from "antd";
@@ -28,7 +26,6 @@ import {
   RightOutlined,
   PlusOutlined,
   DeleteOutlined,
-  AuditOutlined,
   UsbOutlined,
   KeyOutlined,
   SafetyCertificateOutlined
@@ -48,7 +45,7 @@ import "react-pdf/dist/Page/TextLayer.css";
 pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
 
-const { Title, Text, Paragraph } = Typography;
+const { Paragraph } = Typography;
 const API_URL = import.meta.env.VITE_API_URL;
 
 const ApprovalDetailPage = () => {
@@ -138,7 +135,7 @@ const ApprovalDetailPage = () => {
             setDetectedCert(certData.certificate);
           }
         }
-      } catch (e) {
+      } catch {
         // bỏ qua nếu chưa bật local service
       }
     } catch (err) {
@@ -155,7 +152,7 @@ const ApprovalDetailPage = () => {
         // Tải file PDF để xem trước
         loadPdfFile(res.data);
       }
-    } catch (err) {
+    } catch {
       message.error("Lỗi khi tải chi tiết hồ sơ trình ký");
     } finally {
       setLoading(false);
@@ -595,7 +592,7 @@ const ApprovalDetailPage = () => {
             </Paragraph>
             {doc.description && (
               <Paragraph className="text-xs text-slate-500 italic mb-3">
-                "{doc.description}"
+                &ldquo;{doc.description}&rdquo;
               </Paragraph>
             )}
 

@@ -1007,7 +1007,7 @@ const WorkSchedulePage = () => {
           .text-gray-400 { color: #94a3b8 !important; }
           .text-gray-600 { color: #475569 !important; }
           .text-xs { font-size: 11px !important; }
-          .text-\[10px\] { font-size: 9.5px !important; }
+          .text-\\[10px\\] { font-size: 9.5px !important; }
           .leading-tight { line-height: 1.25 !important; }
         </style>
       </head>

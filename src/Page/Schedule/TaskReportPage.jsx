@@ -144,7 +144,7 @@ const TaskReportPage = () => {
             const updated = { ...prev, [key]: newState };
             try {
                 localStorage.setItem('nsg_pl1b_eval_store', JSON.stringify(updated));
-            } catch (e) {}
+            } catch { /* ignore storage quota */ }
             return updated;
         });
     };
@@ -181,7 +181,7 @@ const TaskReportPage = () => {
             const updated = { ...prev, [key]: normalized };
             try {
                 localStorage.setItem('nsg_pl1b_eval_store', JSON.stringify(updated));
-            } catch (e) {}
+            } catch { /* ignore storage quota */ }
             return updated;
         });
     };
@@ -1482,7 +1482,7 @@ const TaskReportPage = () => {
         let desc = typeof rawDesc === 'string' ? rawDesc.trim() : String(rawDesc || '').trim();
         if (desc.includes('<') && desc.includes('>')) {
             desc = desc
-                .replace(/<br\s*[\/]?>/gi, '\n')
+                .replace(/<br\s*[/]?>/gi, '\n')
                 .replace(/<\/p>/gi, '\n')
                 .replace(/<[^>]*>/g, '')
                 .replace(/&nbsp;/g, ' ')

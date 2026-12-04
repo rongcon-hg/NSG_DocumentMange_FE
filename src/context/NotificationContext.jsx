@@ -2,7 +2,7 @@
 import { createContext, useState, useEffect, useCallback, useContext, useRef } from "react";
 import Cookies from "js-cookie";
 import { jwtDecode } from "jwt-decode";
-import { getDocumentsByUserAndType, getUnreadDocCount } from "../api/documentApi";
+import { getUnreadDocCount } from "../api/documentApi";
 import { getStaffPendingReplyCount } from "../api/repliedDocApi";
 import { getTasks } from "../api/taskApi";
 import { getUserInfo as fetchUserInfoApi } from "../api/auth";
