@@ -95,6 +95,14 @@ const ApprovalDetailPage = () => {
   });
 
   useEffect(() => {
+    return () => {
+      if (typeof pdfBlobUrl === "string" && pdfBlobUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(pdfBlobUrl);
+      }
+    };
+  }, [pdfBlobUrl]);
+
+  useEffect(() => {
     const token = Cookies.get("accessToken");
     if (token) {
       try {

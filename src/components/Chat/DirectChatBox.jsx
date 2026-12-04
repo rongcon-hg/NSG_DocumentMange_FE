@@ -59,19 +59,30 @@ const DirectChatBox = ({
   };
 
   useEffect(() => {
-    if (partnerId) {
-      fetchConversation(false);
+    if (!partnerId) return;
 
-      // Polling tin nhắn mới mỗi 3 giây khi đang mở khung chat
-      pollTimerRef.current = setInterval(() => {
+    fetchConversation(isMinimized);
+
+    // Chỉ polling khi khung chat đang mở rộng và tab đang hiển thị
+    if (isMinimized) return;
+
+    pollTimerRef.current = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchConversation(true);
+    }, 3000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
         fetchConversation(true);
-      }, 3000);
-    }
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [partnerId]);
+  }, [partnerId, isMinimized]);
 
   useEffect(() => {
     if (!isMinimized) {

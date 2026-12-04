@@ -135,8 +135,10 @@ const Sidebar = ({ mobileOpen, onMobileClose, onMenuItemClick }) => {
   // Fetch pending replies
   useEffect(() => {
     let interval;
+    let lastFetchedAt = 0;
     const fetchPendingReplies = async () => {
       if ((isAdmin || isManager) && userId) {
+        lastFetchedAt = Date.now();
         try {
           const count = await getPendingRepliesForRecipient(userId);
           setTotalPendingReplies(count);
@@ -147,9 +149,22 @@ const Sidebar = ({ mobileOpen, onMobileClose, onMenuItemClick }) => {
     };
 
     fetchPendingReplies();
-    interval = setInterval(fetchPendingReplies, 60000);
+    interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchPendingReplies();
+    }, 60000);
 
-    return () => clearInterval(interval);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastFetchedAt >= 15000) {
+        fetchPendingReplies();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, [userId, isAdmin, isManager]);
 
   // Fetch BGH in-review count

@@ -66,6 +66,14 @@ const SignDocument = () => {
   };
 
   useEffect(() => {
+    return () => {
+      if (typeof pdfFile === "string" && pdfFile.startsWith("blob:")) {
+        URL.revokeObjectURL(pdfFile);
+      }
+    };
+  }, [pdfFile]);
+
+  useEffect(() => {
     fetchMySignature();
     checkLocalService();
   }, []);

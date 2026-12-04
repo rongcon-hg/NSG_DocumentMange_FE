@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { createContext, useState, useEffect, useCallback, useContext } from "react";
+import { createContext, useState, useEffect, useCallback, useContext, useRef } from "react";
 import Cookies from "js-cookie";
 import { jwtDecode } from "jwt-decode";
 import { getDocumentsByUserAndType, getUnreadDocCount } from "../api/documentApi";
@@ -73,6 +73,7 @@ export const NotificationProvider = ({ children }) => {
   const [avatarUrl, setAvatarUrl] = useState(() => localStorage.getItem("user_avatar_url") || null);
   const [isLoading, setIsLoading] = useState(false);
   const [userInfo, setUserInfo] = useState({ role: null, userId: null });
+  const lastFetchAtRef = useRef(0);
 
   useEffect(() => {
     setUserInfo(getUserInfo());
@@ -88,6 +89,7 @@ export const NotificationProvider = ({ children }) => {
       return;
     }
 
+    lastFetchAtRef.current = Date.now();
     setIsLoading(true);
     let fetchedUnreadCount = 0;
     let fetchedPendingCount = 0;
@@ -284,13 +286,24 @@ export const NotificationProvider = ({ children }) => {
     if (userInfo.userId && userInfo.role) {
       fetchNotificationCounts(); // Gọi lần đầu
   
-      // Polling mỗi 45 giây để cập nhật nhanh chóng thông báo
+      // Polling mỗi 60 giây khi tab đang mở (tạm dừng khi tab ẩn để giảm tải CPU/RAM VPS)
       const interval = setInterval(() => {
+        if (typeof document !== "undefined" && document.hidden) return;
         fetchNotificationCounts();
-      }, 45000);
+      }, 60000);
+
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === "visible" && Date.now() - lastFetchAtRef.current >= 15000) {
+          fetchNotificationCounts();
+        }
+      };
+      document.addEventListener("visibilitychange", handleVisibilityChange);
   
-      // Cleanup interval
-      return () => clearInterval(interval);
+      // Cleanup interval & listener
+      return () => {
+        clearInterval(interval);
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      };
     } else {
       setUnreadDocCount(0);
       setPendingReplyCount(0);

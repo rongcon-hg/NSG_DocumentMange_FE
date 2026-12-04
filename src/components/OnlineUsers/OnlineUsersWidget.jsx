@@ -85,6 +85,8 @@ const OnlineUsersWidget = () => {
   );
   const timerRef = useRef(null);
   const unreadTimerRef = useRef(null);
+  const lastHeartbeatAtRef = useRef(0);
+  const lastUnreadAtRef = useRef(0);
 
   // Lấy current user từ cookie & token nếu có
   const currentUser = (() => {
@@ -135,6 +137,7 @@ const OnlineUsersWidget = () => {
   const localAvatar = typeof localStorage !== "undefined" ? localStorage.getItem("user_avatar_url") : null;
 
   const fetchUnreadMessages = async () => {
+    lastUnreadAtRef.current = Date.now();
     try {
       const res = await axiosInstance.get("/api/messages/unread-summary");
       if (res.data?.success) {
@@ -150,6 +153,7 @@ const OnlineUsersWidget = () => {
   };
 
   const sendHeartbeat = async (isManual = false) => {
+    lastHeartbeatAtRef.current = Date.now();
     if (isManual) setLoading(true);
     try {
       let res;
@@ -189,15 +193,17 @@ const OnlineUsersWidget = () => {
 
     sendHeartbeat();
 
-    // Heartbeat định kỳ mỗi 30 giây
+    // Heartbeat định kỳ mỗi 30 giây (tạm dừng khi tab ẩn để giảm tải CPU/RAM VPS)
     timerRef.current = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       sendHeartbeat();
     }, 30000);
 
-    // Quét tin nhắn mới thường xuyên mỗi 6 giây để cập nhật người nhắn lên đầu
+    // Quét tin nhắn mới mỗi 15 giây khi tab đang mở (tạm dừng khi tab ẩn)
     unreadTimerRef.current = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       fetchUnreadMessages();
-    }, 6000);
+    }, 15000);
 
     const handleResize = () => {
       if (typeof window !== "undefined") {
@@ -209,7 +215,12 @@ const OnlineUsersWidget = () => {
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        sendHeartbeat();
+        const now = Date.now();
+        if (now - lastHeartbeatAtRef.current >= 10000) {
+          sendHeartbeat();
+        } else if (now - lastUnreadAtRef.current >= 5000) {
+          fetchUnreadMessages();
+        }
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
