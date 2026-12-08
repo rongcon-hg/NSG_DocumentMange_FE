@@ -21,6 +21,8 @@ const DirectChatBox = ({
   getInitials,
   getAvatarColor,
   onMessageSent,
+  onMessagesRead,
+  isOnline = true,
   isMobile = false,
 }) => {
   const [messages, setMessages] = useState([]);
@@ -45,6 +47,9 @@ const DirectChatBox = ({
       const res = await axiosInstance.get(`/api/messages/conversation/${partnerId}`);
       if (res.data?.success) {
         setMessages(res.data.data || []);
+        if (unreadCount > 0 || (res.data.markedReadCount || 0) > 0) {
+          if (onMessagesRead) onMessagesRead();
+        }
       }
     } catch (error) {
       if (!silent) {
@@ -158,7 +163,11 @@ const DirectChatBox = ({
             >
               {!partnerAvatar && partnerInitials}
             </Avatar>
-            <span className="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 border border-white rounded-full"></span>
+            <span
+              className={`absolute bottom-0 right-0 w-2 h-2 border border-white rounded-full ${
+                isOnline ? "bg-emerald-500" : "bg-slate-400"
+              }`}
+            ></span>
           </div>
 
           <div className="min-w-0 flex-1 truncate text-xs font-semibold text-gray-800 group-hover:text-emerald-700">
@@ -211,7 +220,13 @@ const DirectChatBox = ({
       className="bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col transition-all duration-200 select-none print:hidden animate-in fade-in zoom-in-95"
     >
       {/* Header */}
-      <div className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white px-3 py-2 flex items-center justify-between cursor-pointer shadow-sm">
+      <div
+        className={`text-white px-3 py-2 flex items-center justify-between cursor-pointer shadow-sm ${
+          isOnline
+            ? "bg-gradient-to-r from-emerald-600 to-teal-600"
+            : "bg-gradient-to-r from-slate-600 to-slate-700"
+        }`}
+      >
         <div
           className="flex items-center gap-2 min-w-0 flex-1"
           onClick={onToggleMinimize}
@@ -229,13 +244,22 @@ const DirectChatBox = ({
             >
               {!partnerAvatar && partnerInitials}
             </Avatar>
-            <span className="absolute bottom-0 right-0 w-2 h-2 bg-emerald-300 border border-white rounded-full"></span>
+            <span
+              className={`absolute bottom-0 right-0 w-2 h-2 border border-white rounded-full ${
+                isOnline ? "bg-emerald-300" : "bg-slate-400"
+              }`}
+            ></span>
           </div>
           <div className="min-w-0 flex-1">
-            <div className="font-semibold text-xs truncate leading-tight">
-              {partner.name}
+            <div className="font-semibold text-xs truncate leading-tight flex items-center gap-1.5">
+              <span className="truncate">{partner.name}</span>
+              {!isOnline && (
+                <span className="text-[9px] font-medium px-1.5 py-0.2 rounded bg-white/15 text-slate-100 flex-shrink-0">
+                  Ngoại tuyến
+                </span>
+              )}
             </div>
-            <div className="text-[10px] text-emerald-100 truncate leading-tight">
+            <div className="text-[10px] text-white/80 truncate leading-tight">
               {partner.position || "Cán bộ"}
               {partner.department ? ` • ${partner.department}` : ""}
             </div>

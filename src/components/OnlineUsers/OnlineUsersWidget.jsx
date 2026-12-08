@@ -65,8 +65,24 @@ const getAvatarColor = (name) => {
   return colors[Math.abs(hash) % colors.length];
 };
 
+// Định dạng thời gian hoạt động lần cuối cho người dùng ngoại tuyến
+const formatLastSeen = (lastActive) => {
+  if (!lastActive) return "Ngoại tuyến";
+  const date = new Date(lastActive);
+  if (Number.isNaN(date.getTime())) return "Ngoại tuyến";
+  const diffMin = Math.floor((Date.now() - date.getTime()) / 60000);
+  if (diffMin < 1) return "Vừa mới hoạt động";
+  if (diffMin < 60) return `Hoạt động ${diffMin} phút trước`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `Hoạt động ${diffHour} giờ trước`;
+  return `Hoạt động ${date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" })}`;
+};
+
 const OnlineUsersWidget = () => {
   const [data, setData] = useState({ totalOnline: 0, users: [] });
+  const [allContacts, setAllContacts] = useState([]);
+  const [contactsLoading, setContactsLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState("online"); // "online" | "offline"
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -75,7 +91,9 @@ const OnlineUsersWidget = () => {
     totalUnread: 0,
     unreadByPartner: {},
     recentChatMap: {},
+    partners: {},
   });
+  const lastContactsFetchRef = useRef(0);
   const [isMobile, setIsMobile] = useState(
     typeof window !== "undefined" ? window.innerWidth < 640 : false
   );
@@ -144,10 +162,30 @@ const OnlineUsersWidget = () => {
           totalUnread: res.data.totalUnread || 0,
           unreadByPartner: res.data.unreadByPartner || {},
           recentChatMap: res.data.recentChatMap || {},
+          partners: res.data.partners || {},
         });
       }
     } catch {
       // ignore
+    }
+  };
+
+  const fetchAllContacts = async (force = false) => {
+    const now = Date.now();
+    if (!force && allContacts.length > 0 && now - lastContactsFetchRef.current < 45000) {
+      return;
+    }
+    lastContactsFetchRef.current = now;
+    setContactsLoading(true);
+    try {
+      const res = await axiosInstance.get(`/authen/chat-contacts${force ? "?force=true" : ""}`);
+      if (res.data?.success && Array.isArray(res.data.users)) {
+        setAllContacts(res.data.users);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setContactsLoading(false);
     }
   };
 
@@ -251,57 +289,89 @@ const OnlineUsersWidget = () => {
 
   const displayCount = Math.max(data.totalOnline || 0, rawUsers.length, currentUser ? 1 : 0);
 
-  // Lọc theo từ khóa tìm kiếm
-  const filteredUsers = rawUsers.filter((u) => {
-    if (!search.trim()) return true;
-    const term = search.toLowerCase();
-    return (
-      u.name?.toLowerCase().includes(term) ||
-      u.department?.toLowerCase().includes(term) ||
-      u.position?.toLowerCase().includes(term) ||
-      u.email?.toLowerCase().includes(term)
-    );
+  const onlineIdSet = new Set(rawUsers.map((u) => String(u._id)));
+
+  // Gộp danh sách ngoại tuyến từ danh bạ + các đối tác có lịch sử chat / tin nhắn chưa đọc
+  const offlineUsersMap = new Map();
+  allContacts.forEach((u) => {
+    const uid = String(u._id);
+    if (!onlineIdSet.has(uid) && (!currentUserId || uid !== String(currentUserId))) {
+      offlineUsersMap.set(uid, u);
+    }
+  });
+  Object.values(unreadSummary.partners || {}).forEach((u) => {
+    if (!u?._id) return;
+    const uid = String(u._id);
+    if (!onlineIdSet.has(uid) && (!currentUserId || uid !== String(currentUserId)) && !offlineUsersMap.has(uid)) {
+      offlineUsersMap.set(uid, u);
+    }
+  });
+  const rawOfflineUsers = Array.from(offlineUsersMap.values());
+
+  // Đếm số tin nhắn chưa đọc theo từng nhóm Online / Ngoại tuyến
+  let onlineUnreadCount = 0;
+  let offlineUnreadCount = 0;
+  Object.entries(unreadSummary.unreadByPartner || {}).forEach(([partnerId, cnt]) => {
+    const count = Number(cnt) || 0;
+    if (count <= 0) return;
+    if (onlineIdSet.has(String(partnerId))) {
+      onlineUnreadCount += count;
+    } else {
+      offlineUnreadCount += count;
+    }
   });
 
-  // SẮP XẾP DANH SÁCH:
-  // 1. "Bạn" (chính mình) luôn ở đầu
-  // 2. Người có tin nhắn chưa đọc (unreadCount > 0) -> ĐƯA LÊN TRÊN ĐẦU
-  // 3. Người có nhắn tin gần nhất (recentChatMap) -> ĐƯA LÊN TIẾP THEO
-  // 4. Các người dùng còn lại sắp xếp theo thứ tự bảng chữ cái tiếng Việt
-  const sortedUsers = [...filteredUsers].sort((a, b) => {
-    const isMeA =
-      (currentUserId && String(a._id) === String(currentUserId)) ||
-      (currentUser?.name && a.name === currentUser.name);
-    const isMeB =
-      (currentUserId && String(b._id) === String(currentUserId)) ||
-      (currentUser?.name && b.name === currentUser.name);
+  const filterAndSortUsers = (list, prioritizeSelf = true) => {
+    const term = search.trim().toLowerCase();
+    const filtered = term
+      ? list.filter(
+          (u) =>
+            u.name?.toLowerCase().includes(term) ||
+            u.department?.toLowerCase().includes(term) ||
+            u.position?.toLowerCase().includes(term) ||
+            u.email?.toLowerCase().includes(term)
+        )
+      : list;
 
-    if (isMeA) return -1;
-    if (isMeB) return 1;
+    return [...filtered].sort((a, b) => {
+      if (prioritizeSelf) {
+        const isMeA =
+          (currentUserId && String(a._id) === String(currentUserId)) ||
+          (currentUser?.name && a.name === currentUser.name);
+        const isMeB =
+          (currentUserId && String(b._id) === String(currentUserId)) ||
+          (currentUser?.name && b.name === currentUser.name);
 
-    const unreadA = unreadSummary.unreadByPartner?.[a._id] || 0;
-    const unreadB = unreadSummary.unreadByPartner?.[b._id] || 0;
+        if (isMeA) return -1;
+        if (isMeB) return 1;
+      }
 
-    // Ưu tiên người có tin nhắn chưa đọc
-    if (unreadA > 0 || unreadB > 0) {
-      if (unreadA > 0 && unreadB === 0) return -1;
-      if (unreadB > 0 && unreadA === 0) return 1;
-      if (unreadA !== unreadB) return unreadB - unreadA;
-    }
+      const unreadA = unreadSummary.unreadByPartner?.[a._id] || 0;
+      const unreadB = unreadSummary.unreadByPartner?.[b._id] || 0;
 
-    // Ưu tiên người có tin nhắn gần nhất (gửi hoặc nhận)
-    const recentA = unreadSummary.recentChatMap?.[a._id]?.lastMessageAt;
-    const recentB = unreadSummary.recentChatMap?.[b._id]?.lastMessageAt;
+      if (unreadA > 0 || unreadB > 0) {
+        if (unreadA > 0 && unreadB === 0) return -1;
+        if (unreadB > 0 && unreadA === 0) return 1;
+        if (unreadA !== unreadB) return unreadB - unreadA;
+      }
 
-    if (recentA && recentB) {
-      return new Date(recentB) - new Date(recentA);
-    }
-    if (recentA && !recentB) return -1;
-    if (!recentA && recentB) return 1;
+      const recentA = unreadSummary.recentChatMap?.[a._id]?.lastMessageAt;
+      const recentB = unreadSummary.recentChatMap?.[b._id]?.lastMessageAt;
 
-    // Mặc định xếp theo tên tiếng Việt
-    return (a.name || "").localeCompare(b.name || "", "vi");
-  });
+      if (recentA && recentB) {
+        return new Date(recentB) - new Date(recentA);
+      }
+      if (recentA && !recentB) return -1;
+      if (!recentA && recentB) return 1;
+
+      return (a.name || "").localeCompare(b.name || "", "vi");
+    });
+  };
+
+  const sortedOnlineUsers = filterAndSortUsers(rawUsers, true);
+  const sortedOfflineUsers = filterAndSortUsers(rawOfflineUsers, false);
+  const currentTabUsers = activeTab === "online" ? sortedOnlineUsers : sortedOfflineUsers;
+  const isCurrentTabLoading = activeTab === "online" ? loading : contactsLoading && allContacts.length === 0;
 
   const handleOpenChat = (u) => {
     const isMe =
@@ -370,32 +440,94 @@ const OnlineUsersWidget = () => {
   };
 
   const popoverContent = (
-    <div className="w-[calc(100vw-32px)] sm:w-[310px] max-w-[310px] text-xs">
+    <div className="w-[calc(100vw-32px)] sm:w-[325px] max-w-[325px] text-xs">
       <div className="flex items-center justify-between pb-2 mb-2 border-b border-gray-100">
         <div className="flex items-center gap-1.5 font-semibold text-gray-800 text-sm truncate min-w-0">
           <TeamOutlined className="text-emerald-500 flex-shrink-0" />
-          <span className="truncate">Người dùng online</span>
-          <Badge
-            count={displayCount}
-            overflowCount={999}
-            style={{ backgroundColor: "#10b981", fontSize: "11px", fontWeight: "bold" }}
-          />
+          <span className="truncate">Nhắn tin nội bộ</span>
+          {unreadSummary.totalUnread > 0 && (
+            <Badge
+              count={unreadSummary.totalUnread}
+              overflowCount={99}
+              style={{ backgroundColor: "#ef4444", fontSize: "10px", fontWeight: "bold" }}
+            />
+          )}
         </div>
         <Tooltip title="Làm mới danh sách">
           <button
-            onClick={() => sendHeartbeat(true)}
+            onClick={() => {
+              sendHeartbeat(true);
+              fetchAllContacts(true);
+            }}
             className="p-1 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded transition-colors flex-shrink-0"
           >
-            <ReloadOutlined spin={loading} />
+            <ReloadOutlined spin={loading || contactsLoading} />
           </button>
         </Tooltip>
       </div>
 
-      <div className="text-gray-500 mb-2.5 text-[11px] leading-tight">
-        Ưu tiên hiển thị người có tin nhắn mới hoặc nhắn tin gần nhất lên đầu
+      {/* 2 Tabs: Trực tuyến | Ngoại tuyến */}
+      <div className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-lg mb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab("online")}
+          className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all ${
+            activeTab === "online"
+              ? "bg-white text-emerald-700 shadow-sm"
+              : "text-gray-600 hover:text-gray-800"
+          }`}
+        >
+          <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0"></span>
+          <span>Trực tuyến ({displayCount})</span>
+          {onlineUnreadCount > 0 && (
+            <span className="min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold inline-flex items-center justify-center">
+              {onlineUnreadCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab("offline");
+            fetchAllContacts(false);
+          }}
+          className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all ${
+            activeTab === "offline"
+              ? "bg-white text-slate-800 shadow-sm"
+              : "text-gray-600 hover:text-gray-800"
+          }`}
+        >
+          <span className="w-2 h-2 rounded-full bg-slate-400 flex-shrink-0"></span>
+          <span>Ngoại tuyến ({rawOfflineUsers.length})</span>
+          {offlineUnreadCount > 0 && (
+            <span className="min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold inline-flex items-center justify-center animate-pulse">
+              {offlineUnreadCount}
+            </span>
+          )}
+        </button>
       </div>
 
-      {rawUsers.length > 5 && (
+      {activeTab === "online" && offlineUnreadCount > 0 && (
+        <div
+          onClick={() => {
+            setActiveTab("offline");
+            fetchAllContacts(false);
+          }}
+          className="mb-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] flex items-center justify-between cursor-pointer hover:bg-amber-100/80 transition-colors"
+        >
+          <span>Có <b>{offlineUnreadCount}</b> tin nhắn chưa đọc từ người ngoại tuyến</span>
+          <span className="font-semibold text-amber-700 underline ml-1 flex-shrink-0">Xem ngay</span>
+        </div>
+      )}
+
+      <div className="text-gray-500 mb-2 text-[11px] leading-tight">
+        {activeTab === "online"
+          ? "Ưu tiên hiển thị người có tin nhắn mới hoặc nhắn tin gần nhất lên đầu"
+          : "Người gửi tin nhắn lúc trước rồi offline sẽ nằm ở đầu tab này"}
+      </div>
+
+      {(activeTab === "offline" || rawUsers.length > 5) && (
         <div className="mb-2">
           <Input
             size="small"
@@ -409,18 +541,23 @@ const OnlineUsersWidget = () => {
         </div>
       )}
 
-      {loading && sortedUsers.length === 0 ? (
+      {isCurrentTabLoading && currentTabUsers.length === 0 ? (
         <div className="py-6 flex flex-col items-center justify-center text-gray-400 gap-2">
           <Spin size="small" />
           <span>Đang tải thông tin...</span>
         </div>
-      ) : sortedUsers.length === 0 ? (
+      ) : currentTabUsers.length === 0 ? (
         <div className="py-6 text-center text-gray-400">
-          {search ? "Không tìm thấy người dùng phù hợp" : "Chưa có người dùng nào khác online"}
+          {search
+            ? "Không tìm thấy người dùng phù hợp"
+            : activeTab === "online"
+            ? "Chưa có người dùng nào khác online"
+            : "Tất cả người dùng đều đang trực tuyến"}
         </div>
       ) : (
         <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1 divide-y divide-gray-50">
-          {sortedUsers.map((u) => {
+          {currentTabUsers.map((u) => {
+            const isOnlineUser = onlineIdSet.has(String(u._id));
             const isMe =
               (currentUserId && String(u._id) === String(currentUserId)) ||
               (currentUser?.name && u.name === currentUser.name);
@@ -460,7 +597,7 @@ const OnlineUsersWidget = () => {
                   isMe
                     ? "bg-emerald-50/70 cursor-default"
                     : unreadCount > 0
-                    ? "bg-emerald-50/90 border border-emerald-300 hover:bg-emerald-100/90 cursor-pointer shadow-sm group"
+                    ? "bg-amber-50/90 border border-amber-300 hover:bg-amber-100/80 cursor-pointer shadow-sm group"
                     : recentChat
                     ? "bg-gray-50/70 hover:bg-emerald-50/60 cursor-pointer group"
                     : "hover:bg-emerald-50/60 cursor-pointer group"
@@ -477,11 +614,16 @@ const OnlineUsersWidget = () => {
                       fontSize: "12px",
                       border: "1.5px solid #ffffff",
                       boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
+                      opacity: isOnlineUser ? 1 : 0.85,
                     }}
                   >
                     {!fullAvatar && initials}
                   </Avatar>
-                  <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full"></span>
+                  <span
+                    className={`absolute bottom-0 right-0 w-2.5 h-2.5 border-2 border-white rounded-full ${
+                      isOnlineUser ? "bg-emerald-500" : "bg-slate-400"
+                    }`}
+                  ></span>
                 </div>
 
                 <div className="min-w-0 flex-1">
@@ -490,8 +632,10 @@ const OnlineUsersWidget = () => {
                       <span
                         className={`truncate text-xs transition-colors ${
                           unreadCount > 0
-                            ? "font-bold text-emerald-900"
-                            : "font-semibold text-gray-800 group-hover:text-emerald-700"
+                            ? "font-bold text-amber-950"
+                            : isOnlineUser
+                            ? "font-semibold text-gray-800 group-hover:text-emerald-700"
+                            : "font-semibold text-slate-700 group-hover:text-emerald-700"
                         }`}
                       >
                         {u.name}
@@ -511,7 +655,7 @@ const OnlineUsersWidget = () => {
 
                   {/* Hiển thị tin nhắn gần nhất hoặc chức vụ/phòng ban */}
                   {unreadCount > 0 && recentChat?.lastMessageContent ? (
-                    <div className="text-[11px] text-emerald-700 font-medium truncate flex items-center gap-1 mt-0.5">
+                    <div className="text-[11px] text-amber-800 font-medium truncate flex items-center gap-1 mt-0.5">
                       <span>💬 {recentChat.lastMessageContent}</span>
                     </div>
                   ) : recentChat?.lastMessageContent ? (
@@ -522,6 +666,7 @@ const OnlineUsersWidget = () => {
                     <div className="text-[11px] text-gray-500 truncate mt-0.5">
                       {posDisplay}
                       {deptDisplay ? ` • ${deptDisplay}` : ""}
+                      {!isOnlineUser && ` • ${formatLastSeen(u.lastActive)}`}
                     </div>
                   )}
                 </div>
@@ -547,8 +692,10 @@ const OnlineUsersWidget = () => {
                     )
                   )}
                   <span
-                    className="inline-block w-2 h-2 rounded-full bg-emerald-500"
-                    title="Đang hoạt động"
+                    className={`inline-block w-2 h-2 rounded-full ${
+                      isOnlineUser ? "bg-emerald-500" : "bg-slate-400"
+                    }`}
+                    title={isOnlineUser ? "Đang hoạt động" : formatLastSeen(u.lastActive)}
                   ></span>
                 </div>
               </div>
@@ -580,12 +727,18 @@ const OnlineUsersWidget = () => {
           trigger="click"
           open={open}
           onOpenChange={(newOpen) => {
-            // Khi người dùng bấm mở danh sách online, thu nhỏ các cửa sổ chat đang mở xuống
-            // để người dùng dễ dàng xem danh sách và chọn người cần nhắn tin
+            // Khi người dùng bấm mở danh sách: thu nhỏ các cửa sổ chat đang mở, nạp danh bạ
+            // và tự chuyển sang tab Ngoại tuyến nếu chỉ có tin nhắn chưa đọc từ người đã offline
             if (newOpen) {
               setChatSessions((prev) =>
                 prev.map((s) => (!s.isMinimized ? { ...s, isMinimized: true } : s))
               );
+              fetchAllContacts(false);
+              if (offlineUnreadCount > 0 && onlineUnreadCount === 0) {
+                setActiveTab("offline");
+              } else {
+                setActiveTab("online");
+              }
             }
             setOpen(newOpen);
           }}
@@ -675,6 +828,8 @@ const OnlineUsersWidget = () => {
               getInitials={getInitials}
               getAvatarColor={getAvatarColor}
               onMessageSent={fetchUnreadMessages}
+              onMessagesRead={fetchUnreadMessages}
+              isOnline={onlineIdSet.has(String(session.partner._id))}
               isMobile={isMobile}
             />
           );
