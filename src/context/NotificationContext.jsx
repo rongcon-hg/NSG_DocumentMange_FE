@@ -50,6 +50,7 @@ export const NotificationProvider = ({ children }) => {
     totalActionableCount: 0,
   });
   const [trainingPendingCount, setTrainingPendingCount] = useState(0);
+  const [trainingReportConfirmCount, setTrainingReportConfirmCount] = useState(0);
   const [onlineRecordPendingCount, setOnlineRecordPendingCount] = useState(0);
   const [workSchedulePendingCount, setWorkSchedulePendingCount] = useState(0);
   const [vehiclePendingCount, setVehiclePendingCount] = useState(0);
@@ -149,6 +150,9 @@ export const NotificationProvider = ({ children }) => {
 
         if (trainRes && trainRes.success) {
           setTrainingPendingCount(trainRes.count ?? 0);
+          setTrainingReportConfirmCount(
+            trainRes.pendingConfirmCount ?? trainRes.data?.pendingConfirmCount ?? 0
+          );
         }
 
         if (recRes && recRes.success) {
@@ -271,6 +275,7 @@ export const NotificationProvider = ({ children }) => {
         totalActionableCount: 0,
       });
       setTrainingPendingCount(0);
+      setTrainingReportConfirmCount(0);
       setOnlineRecordPendingCount(0);
       setWorkSchedulePendingCount(0);
       setPl1bPendingCount(0);
@@ -318,6 +323,7 @@ export const NotificationProvider = ({ children }) => {
         totalActionableCount: 0,
       });
       setTrainingPendingCount(0);
+      setTrainingReportConfirmCount(0);
       setOnlineRecordPendingCount(0);
       setWorkSchedulePendingCount(0);
       setPl1bPendingCount(0);
@@ -367,6 +373,7 @@ export const NotificationProvider = ({ children }) => {
     overdueTaskCount,
     emulationCounts,
     trainingPendingCount,
+    trainingReportConfirmCount,
     onlineRecordPendingCount,
     workSchedulePendingCount,
     vehiclePendingCount,

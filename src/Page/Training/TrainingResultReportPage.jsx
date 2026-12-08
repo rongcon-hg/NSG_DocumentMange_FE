@@ -82,6 +82,8 @@ const YEAR_OPTIONS = [
   currentYear + 2,
 ].map((y) => y.toString());
 
+const VALID_REPORT_FILTERS = ["ALL", "NOT_REPORTED", "PENDING_CONFIRM", "REPORTED", "NOT_ATTENDED"];
+
 const formatProofFileName = (file, recordOrCert, idx) => {
   if (!file) return `Tệp minh chứng ${idx + 1}`;
   const name = (file.fileName || "").trim();
@@ -105,9 +107,19 @@ const TrainingResultReportPage = () => {
   const [departments, setDepartments] = useState([]);
 
   // Bộ lọc
+  const initialStatusParam = searchParams.get("status");
   const [filterYear, setFilterYear] = useState(currentYear.toString());
   const [filterDept, setFilterDept] = useState(null);
-  const [filterReportStatus, setFilterReportStatus] = useState("ALL"); // ALL, NOT_REPORTED, REPORTED, NOT_ATTENDED
+  const [filterReportStatus, setFilterReportStatus] = useState(
+    VALID_REPORT_FILTERS.includes(initialStatusParam) ? initialStatusParam : "ALL"
+  ); // ALL, NOT_REPORTED, PENDING_CONFIRM, REPORTED, NOT_ATTENDED
+
+  useEffect(() => {
+    const statusParam = searchParams.get("status");
+    if (statusParam && VALID_REPORT_FILTERS.includes(statusParam)) {
+      setFilterReportStatus(statusParam);
+    }
+  }, [searchParams]);
   const [searchText, setSearchText] = useState("");
   const [exporting, setExporting] = useState(false);
 
@@ -270,6 +282,9 @@ const TrainingResultReportPage = () => {
       if (filterReportStatus === "NOT_REPORTED") {
         return !isReported;
       }
+      if (filterReportStatus === "PENDING_CONFIRM") {
+        return isReported && !rep.managerConfirmed;
+      }
       if (filterReportStatus === "REPORTED") {
         return isReported && rep.attended !== false;
       }
@@ -285,11 +300,15 @@ const TrainingResultReportPage = () => {
     const total = data.length;
     let reportedCount = 0;
     let notAttendedCount = 0;
+    let pendingConfirmCount = 0;
     let totalFund = 0;
 
     data.forEach((d) => {
       const rep = d.reportResult;
       if (rep && rep.status === "REPORTED") {
+        if (!rep.managerConfirmed) {
+          pendingConfirmCount += 1;
+        }
         if (rep.attended === false) {
           notAttendedCount += 1;
         } else {
@@ -307,6 +326,7 @@ const TrainingResultReportPage = () => {
       total,
       reportedCount,
       notAttendedCount,
+      pendingConfirmCount,
       pendingCount: pendingCount > 0 ? pendingCount : 0,
       totalFund,
     };
@@ -410,6 +430,7 @@ const TrainingResultReportPage = () => {
       if (res.success) {
         message.success("Đã xác nhận kết quả bồi dưỡng!");
         fetchData();
+        if (refetchNotificationCounts) refetchNotificationCounts();
       }
     } catch (err) {
       console.error("Lỗi xác nhận kết quả:", err);
@@ -503,6 +524,8 @@ const TrainingResultReportPage = () => {
       if (filterReportStatus && filterReportStatus !== "ALL") {
         if (filterReportStatus === "NOT_REPORTED") {
           params.reportStatus = "NOT_REPORTED";
+        } else if (filterReportStatus === "PENDING_CONFIRM") {
+          params.reportStatus = "PENDING_CONFIRM";
         } else if (filterReportStatus === "REPORTED") {
           params.reportStatus = "REPORTED";
           params.attended = "true";
@@ -925,11 +948,28 @@ const TrainingResultReportPage = () => {
       <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-700 text-white rounded-xl p-4 sm:p-5 shadow-md">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <FileDoneOutlined className="text-2xl sm:text-3xl text-emerald-200 shrink-0" />
               <h1 className="text-lg sm:text-xl md:text-2xl font-bold tracking-tight m-0 text-white">
                 Báo Cáo Kết Quả Học Tập Bồi Dưỡng
               </h1>
+              {stats.pendingConfirmCount > 0 && (
+                <Tooltip title="Bấm để lọc các hồ sơ đang chờ xác nhận báo cáo">
+                  <button
+                    type="button"
+                    onClick={() => setFilterReportStatus("PENDING_CONFIRM")}
+                    className="inline-flex items-center gap-1.5 bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/60 text-amber-100 text-xs font-semibold px-2.5 py-1 rounded-full transition-colors cursor-pointer"
+                  >
+                    <ClockCircleOutlined />
+                    <span>Chờ xác nhận:</span>
+                    <Badge
+                      count={stats.pendingConfirmCount}
+                      overflowCount={999}
+                      style={{ backgroundColor: "#ef4444", boxShadow: "none", fontWeight: "bold" }}
+                    />
+                  </button>
+                </Tooltip>
+              )}
             </div>
             <p className="text-emerald-100 text-xs sm:text-sm mt-1 mb-0">
               Thực hiện báo cáo kết quả bồi dưỡng (đạt/không đạt, tải minh chứng văn bằng chứng chỉ, kinh phí hỗ trợ hoặc lý do chưa tham gia) sau khi hoàn thành khóa đào tạo.
@@ -989,55 +1029,120 @@ const TrainingResultReportPage = () => {
       </div>
 
       {/* KPI Stats Cards */}
-      <Row gutter={[10, 10]}>
-        <Col xs={12} sm={6} md={6}>
-          <Card className="shadow-xs border-slate-200" bodyStyle={{ padding: isMobile ? "10px 12px" : "12px 16px" }}>
-            <Statistic
-              title={<span className="text-[11px] sm:text-xs text-slate-500 font-medium">Tổng khóa được duyệt</span>}
-              value={stats.total}
-              suffix="khóa"
-              valueStyle={{ color: "#1e293b", fontWeight: "bold", fontSize: isMobile ? "1.05rem" : "1.25rem" }}
-              prefix={<BookOutlined className="text-blue-500 text-sm" />}
-            />
-          </Card>
-        </Col>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        <Card
+          className={`shadow-xs border-slate-200 cursor-pointer transition-all hover:border-blue-300 ${
+            filterReportStatus === "ALL" ? "ring-1 ring-blue-300" : ""
+          }`}
+          bodyStyle={{ padding: isMobile ? "10px 12px" : "12px 16px" }}
+          onClick={() => setFilterReportStatus("ALL")}
+        >
+          <Statistic
+            title={<span className="text-[11px] sm:text-xs text-slate-500 font-medium">Tổng khóa được duyệt</span>}
+            value={stats.total}
+            suffix="khóa"
+            valueStyle={{ color: "#1e293b", fontWeight: "bold", fontSize: isMobile ? "1.05rem" : "1.25rem" }}
+            prefix={<BookOutlined className="text-blue-500 text-sm" />}
+          />
+        </Card>
 
-        <Col xs={12} sm={6} md={6}>
-          <Card className="shadow-xs border-slate-200" bodyStyle={{ padding: isMobile ? "10px 12px" : "12px 16px" }}>
-            <Statistic
-              title={<span className="text-[11px] sm:text-xs text-slate-500 font-medium">Chưa báo cáo</span>}
-              value={stats.pendingCount}
-              suffix="khóa"
-              valueStyle={{ color: "#d97706", fontWeight: "bold", fontSize: isMobile ? "1.05rem" : "1.25rem" }}
-              prefix={<ClockCircleOutlined className="text-amber-500 text-sm" />}
-            />
-          </Card>
-        </Col>
+        <Card
+          className={`shadow-xs border-slate-200 cursor-pointer transition-all hover:border-amber-300 ${
+            filterReportStatus === "NOT_REPORTED" ? "ring-2 ring-amber-400 border-amber-400" : ""
+          }`}
+          bodyStyle={{ padding: isMobile ? "10px 12px" : "12px 16px" }}
+          onClick={() => setFilterReportStatus((prev) => (prev === "NOT_REPORTED" ? "ALL" : "NOT_REPORTED"))}
+        >
+          <Statistic
+            title={<span className="text-[11px] sm:text-xs text-slate-500 font-medium">Chưa báo cáo</span>}
+            value={stats.pendingCount}
+            suffix="khóa"
+            valueStyle={{ color: "#d97706", fontWeight: "bold", fontSize: isMobile ? "1.05rem" : "1.25rem" }}
+            prefix={<ClockCircleOutlined className="text-amber-500 text-sm" />}
+          />
+        </Card>
 
-        <Col xs={12} sm={6} md={6}>
-          <Card className="shadow-xs border-slate-200" bodyStyle={{ padding: isMobile ? "10px 12px" : "12px 16px" }}>
+        <Card
+          className={`shadow-xs cursor-pointer transition-all hover:border-orange-400 ${
+            filterReportStatus === "PENDING_CONFIRM"
+              ? "ring-2 ring-orange-500 border-orange-500 bg-orange-50/40"
+              : stats.pendingConfirmCount > 0
+              ? "border-orange-300 bg-orange-50/20"
+              : "border-slate-200"
+          }`}
+          bodyStyle={{ padding: isMobile ? "10px 12px" : "12px 16px" }}
+          onClick={() =>
+            setFilterReportStatus((prev) => (prev === "PENDING_CONFIRM" ? "ALL" : "PENDING_CONFIRM"))
+          }
+        >
+          <div className="flex items-start justify-between gap-1">
             <Statistic
-              title={<span className="text-[11px] sm:text-xs text-slate-500 font-medium">Đã tham gia học</span>}
-              value={stats.reportedCount}
-              suffix="khóa"
-              valueStyle={{ color: "#059669", fontWeight: "bold", fontSize: isMobile ? "1.05rem" : "1.25rem" }}
-              prefix={<CheckCircleOutlined className="text-emerald-500 text-sm" />}
+              title={<span className="text-[11px] sm:text-xs text-slate-600 font-medium">Chờ xác nhận KQ</span>}
+              value={stats.pendingConfirmCount}
+              suffix="hồ sơ"
+              valueStyle={{ color: "#ea580c", fontWeight: "bold", fontSize: isMobile ? "1.05rem" : "1.25rem" }}
+              prefix={<ExclamationCircleOutlined className="text-orange-500 text-sm" />}
             />
-          </Card>
-        </Col>
+            {stats.pendingConfirmCount > 0 && (
+              <Badge
+                count={stats.pendingConfirmCount}
+                overflowCount={999}
+                style={{ backgroundColor: "#ef4444", fontWeight: "bold" }}
+              />
+            )}
+          </div>
+        </Card>
 
-        <Col xs={12} sm={6} md={6}>
-          <Card className="shadow-xs border-slate-200" bodyStyle={{ padding: isMobile ? "10px 12px" : "12px 16px" }}>
-            <Statistic
-              title={<span className="text-[11px] sm:text-xs text-slate-500 font-medium">Tổng kinh phí hỗ trợ</span>}
-              value={stats.totalFund}
-              formatter={(val) => `${Number(val).toLocaleString("vi-VN")} đ`}
-              valueStyle={{ color: "#2563eb", fontWeight: "bold", fontSize: isMobile ? "0.95rem" : "1.1rem" }}
-              prefix={<DollarOutlined className="text-blue-500 text-sm" />}
-            />
-          </Card>
-        </Col>
-      </Row>
+        <Card
+          className={`shadow-xs border-slate-200 cursor-pointer transition-all hover:border-emerald-300 ${
+            filterReportStatus === "REPORTED" ? "ring-2 ring-emerald-400 border-emerald-400" : ""
+          }`}
+          bodyStyle={{ padding: isMobile ? "10px 12px" : "12px 16px" }}
+          onClick={() => setFilterReportStatus((prev) => (prev === "REPORTED" ? "ALL" : "REPORTED"))}
+        >
+          <Statistic
+            title={<span className="text-[11px] sm:text-xs text-slate-500 font-medium">Đã tham gia học</span>}
+            value={stats.reportedCount}
+            suffix="khóa"
+            valueStyle={{ color: "#059669", fontWeight: "bold", fontSize: isMobile ? "1.05rem" : "1.25rem" }}
+            prefix={<CheckCircleOutlined className="text-emerald-500 text-sm" />}
+          />
+        </Card>
+
+        <Card className="shadow-xs border-slate-200 col-span-2 sm:col-span-1" bodyStyle={{ padding: isMobile ? "10px 12px" : "12px 16px" }}>
+          <Statistic
+            title={<span className="text-[11px] sm:text-xs text-slate-500 font-medium">Tổng kinh phí hỗ trợ</span>}
+            value={stats.totalFund}
+            formatter={(val) => `${Number(val).toLocaleString("vi-VN")} đ`}
+            valueStyle={{ color: "#2563eb", fontWeight: "bold", fontSize: isMobile ? "0.95rem" : "1.1rem" }}
+            prefix={<DollarOutlined className="text-blue-500 text-sm" />}
+          />
+        </Card>
+      </div>
+
+      {stats.pendingConfirmCount > 0 && filterReportStatus !== "PENDING_CONFIRM" && (
+        <Alert
+          type="warning"
+          showIcon
+          className="rounded-lg border-orange-200 bg-orange-50/70"
+          message={
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+              <span>
+                Đang có <b className="text-orange-700">{stats.pendingConfirmCount}</b> hồ sơ đã nộp báo cáo đang{" "}
+                <b>chờ xác nhận báo cáo</b>.
+              </span>
+              <Button
+                size="small"
+                type="primary"
+                onClick={() => setFilterReportStatus("PENDING_CONFIRM")}
+                className="bg-orange-500 hover:bg-orange-600 border-none text-xs font-medium"
+              >
+                Lọc hồ sơ chờ xác nhận ({stats.pendingConfirmCount})
+              </Button>
+            </div>
+          }
+        />
+      )}
 
       {/* Filter Toolbar: Phân bố chính xác 24 cột Grid để 100% không bị tràn hàng */}
       <Card className="shadow-xs border-slate-200" bodyStyle={{ padding: "12px 16px" }}>
@@ -1094,6 +1199,9 @@ const TrainingResultReportPage = () => {
             >
               <Option value="ALL">Tất cả trạng thái</Option>
               <Option value="NOT_REPORTED">⚠️ Chưa báo cáo</Option>
+              <Option value="PENDING_CONFIRM">
+                ⏳ Chờ xác nhận báo cáo ({stats.pendingConfirmCount})
+              </Option>
               <Option value="REPORTED">✓ Đã tham gia học</Option>
               <Option value="NOT_ATTENDED">✗ Không tham gia</Option>
             </Select>

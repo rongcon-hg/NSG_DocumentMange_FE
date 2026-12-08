@@ -33,6 +33,7 @@ const AppHeader = ({ onMenuClick }) => {
     avatarUrl, 
     emulationCounts,
     trainingPendingCount,
+    trainingReportConfirmCount,
     onlineRecordPendingCount,
     workSchedulePendingCount,
     vehiclePendingCount,
@@ -115,6 +116,7 @@ const AppHeader = ({ onMenuClick }) => {
         deadlineCounts.overdueCount > 0 ||
         (emulationCounts?.totalActionableCount || 0) > 0 ||
         (trainingPendingCount || 0) > 0 ||
+        (trainingReportConfirmCount || 0) > 0 ||
         (onlineRecordPendingCount || 0) > 0 ||
         (workSchedulePendingCount || 0) > 0 ||
         (vehiclePendingCount || 0) > 0 ||
@@ -127,7 +129,7 @@ const AppHeader = ({ onMenuClick }) => {
         return () => clearTimeout(timer);
       }
     }
-  }, [userId, unreadDocCount, totalPendingReplies, myPendingReplyCount, todoTaskCount, overdueTaskCount, deadlineCounts, emulationCounts, trainingPendingCount, onlineRecordPendingCount, workSchedulePendingCount, unreadNotificationCount, isGvCv, isAdmin]);
+  }, [userId, unreadDocCount, totalPendingReplies, myPendingReplyCount, todoTaskCount, overdueTaskCount, deadlineCounts, emulationCounts, trainingPendingCount, trainingReportConfirmCount, onlineRecordPendingCount, workSchedulePendingCount, unreadNotificationCount, isGvCv, isAdmin]);
 
   // Check if mobile screen
   useEffect(() => {
@@ -197,6 +199,7 @@ const AppHeader = ({ onMenuClick }) => {
                              (todoTaskCount || 0) + 
                              (emulationCounts?.totalActionableCount || 0) + 
                              (trainingPendingCount || 0) + 
+                             (trainingReportConfirmCount || 0) + 
                              (onlineRecordPendingCount || 0) + 
                              (workSchedulePendingCount || 0) +
                              (unreadNotificationCount || 0);
@@ -432,6 +435,17 @@ const AppHeader = ({ onMenuClick }) => {
                       onClick={() => setShowPopover(false)}
                     >
                       Bạn có <b>{trainingPendingCount}</b> hồ sơ đăng ký bồi dưỡng chờ xét duyệt.
+                    </Link>
+                  </p>
+                )}
+                {trainingReportConfirmCount > 0 && (
+                  <p>
+                    <Link 
+                      to="/training/result-report?status=PENDING_CONFIRM" 
+                      className="text-blue-600 hover:text-blue-800 hover:underline"
+                      onClick={() => setShowPopover(false)}
+                    >
+                      Bạn có <b>{trainingReportConfirmCount}</b> hồ sơ báo cáo kết quả bồi dưỡng chờ xác nhận.
                     </Link>
                   </p>
                 )}

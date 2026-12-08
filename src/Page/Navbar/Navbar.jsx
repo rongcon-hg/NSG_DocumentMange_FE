@@ -30,6 +30,7 @@ const Sidebar = ({ mobileOpen, onMobileClose, onMenuItemClick }) => {
     overdueTaskCount,
     emulationCounts,
     trainingPendingCount,
+    trainingReportConfirmCount,
     onlineRecordPendingCount,
     workSchedulePendingCount: contextWorkScheduleCount,
     vehiclePendingCount: contextVehiclePendingCount,
@@ -501,15 +502,15 @@ const Sidebar = ({ mobileOpen, onMobileClose, onMenuItemClick }) => {
               label: (
                 <div className="flex items-center justify-between w-full">
                   <span className="truncate">Học tập bồi dưỡng</span>
-                  {trainingPendingCount > 0 && (
-                    <Badge count={trainingPendingCount} size="small" overflowCount={99} className="mr-5 shrink-0" />
+                  {(trainingPendingCount + trainingReportConfirmCount) > 0 && (
+                    <Badge count={trainingPendingCount + trainingReportConfirmCount} size="small" overflowCount={99} className="mr-5 shrink-0" />
                   )}
                 </div>
               ),
               children: [
                 createLinkItem("/training/register", "Đăng ký"),
                 createLinkItem("/training/list", "Danh sách đăng ký", trainingPendingCount),
-                createLinkItem("/training/result-report", "Báo cáo kết quả"),
+                createLinkItem("/training/result-report", "Báo cáo kết quả", trainingReportConfirmCount),
                 createLinkItem("/training/report", "Báo cáo - Thống kê"),
               ],
             },
