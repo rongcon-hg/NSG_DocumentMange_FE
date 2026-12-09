@@ -82,6 +82,17 @@ export const batchConfirmTrainingReportResults = async (ids) => {
 };
 
 /**
+ * 7.3. Admin điều chỉnh trạng thái báo cáo kết quả hàng loạt
+ */
+export const batchUpdateTrainingReportStatus = async (ids, targetState) => {
+  const res = await axiosInstance.patch("/api/training/registrations/batch-report-status", {
+    ids,
+    targetState,
+  });
+  return res.data;
+};
+
+/**
  * 8. Upload tệp minh chứng lên Google Drive
  */
 export const uploadTrainingProofFiles = async (formData) => {

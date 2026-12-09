@@ -59,6 +59,7 @@ import {
   reportTrainingResult,
   confirmTrainingReportResult,
   batchConfirmTrainingReportResults,
+  batchUpdateTrainingReportStatus,
   uploadTrainingProofFiles,
   exportTrainingExcel,
   deleteTrainingRegistration,
@@ -128,6 +129,8 @@ const TrainingResultReportPage = () => {
   const [reportingRecord, setReportingRecord] = useState(null);
   const [reportForm] = Form.useForm();
   const [reportAttended, setReportAttended] = useState(true);
+  const [reportStatusMode, setReportStatusMode] = useState("ATTENDED"); // "ATTENDED" | "NOT_ATTENDED" | "NOT_REPORTED"
+  const [adminManagerConfirmed, setAdminManagerConfirmed] = useState(false);
   const [reportHasFunding, setReportHasFunding] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState([]);
   const [uploadingFiles, setUploadingFiles] = useState(false);
@@ -340,6 +343,10 @@ const TrainingResultReportPage = () => {
     const hasFund = Boolean(existing.hasFundingSupport);
 
     setReportAttended(attended);
+    setReportStatusMode(
+      existing.status === "REPORTED" && existing.attended === false ? "NOT_ATTENDED" : "ATTENDED"
+    );
+    setAdminManagerConfirmed(Boolean(existing.managerConfirmed));
     setReportHasFunding(hasFund);
     setUploadedFiles(existing.proofFiles || []);
 
@@ -392,20 +399,36 @@ const TrainingResultReportPage = () => {
   // 7. Gửi Báo cáo kết quả
   const handleSubmitReport = async () => {
     try {
+      if (reportStatusMode === "NOT_REPORTED") {
+        setSubmittingReport(true);
+        const res = await reportTrainingResult(reportingRecord._id, {
+          reportStatus: "NOT_REPORTED",
+        });
+        if (res.success) {
+          message.success(res.message || "Đã đặt lại trạng thái hồ sơ về Chưa báo cáo.");
+          setIsReportModalOpen(false);
+          fetchData();
+          if (refetchNotificationCounts) refetchNotificationCounts();
+        }
+        return;
+      }
+
       const values = await reportForm.validateFields();
       setSubmittingReport(true);
 
+      const isAttendedMode = reportStatusMode === "ATTENDED";
       const payload = {
-        attended: reportAttended,
-        notAttendedReason: !reportAttended ? values.notAttendedReason : "",
-        resultDetails: reportAttended ? values.resultDetails : "",
-        certificateNumber: reportAttended ? (values.certificateNumber || "").trim() : "",
-        issueDate: reportAttended && values.issueDate ? values.issueDate.toISOString() : null,
-        issuePlace: reportAttended ? (values.issuePlace || "").trim() : "",
-        actualTrainingDuration: reportAttended ? (values.actualTrainingDuration || "").trim() : "",
-        hasFundingSupport: reportAttended ? reportHasFunding : false,
-        actualFundAmount: reportAttended && reportHasFunding ? values.actualFundAmount : 0,
-        proofFiles: reportAttended ? uploadedFiles : [],
+        attended: isAttendedMode,
+        notAttendedReason: !isAttendedMode ? values.notAttendedReason : "",
+        resultDetails: isAttendedMode ? values.resultDetails : "",
+        certificateNumber: isAttendedMode ? (values.certificateNumber || "").trim() : "",
+        issueDate: isAttendedMode && values.issueDate ? values.issueDate.toISOString() : null,
+        issuePlace: isAttendedMode ? (values.issuePlace || "").trim() : "",
+        actualTrainingDuration: isAttendedMode ? (values.actualTrainingDuration || "").trim() : "",
+        hasFundingSupport: isAttendedMode ? reportHasFunding : false,
+        actualFundAmount: isAttendedMode && reportHasFunding ? values.actualFundAmount : 0,
+        proofFiles: isAttendedMode ? uploadedFiles : [],
+        ...(isRealAdmin ? { managerConfirmed: adminManagerConfirmed } : {}),
       };
 
       const res = await reportTrainingResult(reportingRecord._id, payload);
@@ -475,6 +498,30 @@ const TrainingResultReportPage = () => {
     }
   };
 
+  const [batchUpdatingStatus, setBatchUpdatingStatus] = useState(false);
+
+  const handleBatchUpdateStatus = async (targetState) => {
+    if (selectedRowKeys.length === 0) {
+      message.warning("Vui lòng chọn ít nhất một hồ sơ để điều chỉnh trạng thái.");
+      return;
+    }
+    setBatchUpdatingStatus(true);
+    try {
+      const res = await batchUpdateTrainingReportStatus(selectedRowKeys, targetState);
+      if (res.success) {
+        message.success(res.message || "Đã điều chỉnh trạng thái báo cáo thành công.");
+        setSelectedRowKeys([]);
+        fetchData();
+        if (refetchNotificationCounts) refetchNotificationCounts();
+      }
+    } catch (err) {
+      console.error("Lỗi điều chỉnh trạng thái hàng loạt:", err);
+      message.error(err.response?.data?.message || "Lỗi khi điều chỉnh trạng thái báo cáo.");
+    } finally {
+      setBatchUpdatingStatus(false);
+    }
+  };
+
   const rowSelection = canBatchConfirm
     ? {
         selectedRowKeys,
@@ -490,6 +537,17 @@ const TrainingResultReportPage = () => {
               setSelectedRowKeys(confirmableRows.map((r) => r._id));
             },
           },
+          ...(isRealAdmin
+            ? [
+                {
+                  key: "select-all-filtered",
+                  text: `Chọn tất cả danh sách đang lọc (${filteredData.length})`,
+                  onSelect: () => {
+                    setSelectedRowKeys(filteredData.map((r) => r._id));
+                  },
+                },
+              ]
+            : []),
         ],
       }
     : undefined;
@@ -1265,7 +1323,7 @@ const TrainingResultReportPage = () => {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {confirmableRows.length > 0 && selectedRowKeys.length === 0 && (
               <Button
                 size="small"
@@ -1273,6 +1331,16 @@ const TrainingResultReportPage = () => {
                 className="text-xs text-emerald-700 border-emerald-300 hover:border-emerald-400 bg-white"
               >
                 Chọn tất cả chờ duyệt ({confirmableRows.length})
+              </Button>
+            )}
+
+            {isRealAdmin && filteredData.length > 0 && selectedRowKeys.length === 0 && (
+              <Button
+                size="small"
+                onClick={() => setSelectedRowKeys(filteredData.map((r) => r._id))}
+                className="text-xs text-blue-700 border-blue-300 hover:border-blue-400 bg-white"
+              >
+                Chọn tất cả đang lọc ({filteredData.length})
               </Button>
             )}
 
@@ -1301,6 +1369,44 @@ const TrainingResultReportPage = () => {
                     Duyệt / Xác nhận ({selectedConfirmableKeys.length})
                   </Button>
                 </Popconfirm>
+
+                {isRealAdmin && (
+                  <>
+                    <Popconfirm
+                      title="Đặt lại về Chưa báo cáo?"
+                      description={`Thao tác này sẽ xóa kết quả báo cáo đã nhập của ${selectedRowKeys.length} hồ sơ đã chọn và đưa về trạng thái "Chưa báo cáo".`}
+                      onConfirm={() => handleBatchUpdateStatus("NOT_REPORTED")}
+                      okText="Đồng ý đặt lại"
+                      cancelText="Hủy"
+                      okButtonProps={{ danger: true }}
+                    >
+                      <Button
+                        size="small"
+                        danger
+                        loading={batchUpdatingStatus}
+                        className="text-xs font-medium h-7 px-2.5 bg-white"
+                      >
+                        Đặt về Chưa báo cáo ({selectedRowKeys.length})
+                      </Button>
+                    </Popconfirm>
+
+                    <Popconfirm
+                      title="Chuyển về Chờ xác nhận báo cáo?"
+                      description={`Hủy trạng thái đã xác nhận của ${selectedRowKeys.length} hồ sơ đã chọn để chuyển về "Chờ xác nhận báo cáo".`}
+                      onConfirm={() => handleBatchUpdateStatus("PENDING_CONFIRM")}
+                      okText="Chuyển trạng thái"
+                      cancelText="Hủy"
+                    >
+                      <Button
+                        size="small"
+                        loading={batchUpdatingStatus}
+                        className="text-xs font-medium h-7 px-2.5 border-orange-400 text-orange-700 hover:bg-orange-50 bg-white"
+                      >
+                        Chuyển Chờ xác nhận ({selectedRowKeys.length})
+                      </Button>
+                    </Popconfirm>
+                  </>
+                )}
 
                 <Button
                   size="small"
@@ -1382,30 +1488,64 @@ const TrainingResultReportPage = () => {
             </div>
 
             <Form form={reportForm} layout="vertical">
-              {/* Tham gia hay không */}
-              <Form.Item label="Tình trạng tham gia đào tạo" required>
+              {/* Trạng thái báo cáo / Tham gia */}
+              <Form.Item label="Trạng thái báo cáo & tham gia đào tạo" required>
                 <Radio.Group
-                  value={reportAttended ? "true" : "false"}
-                  onChange={(e) => setReportAttended(e.target.value === "true")}
+                  value={reportStatusMode}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setReportStatusMode(val);
+                    setReportAttended(val === "ATTENDED");
+                  }}
                   className="w-full"
                 >
-                  <Row gutter={[12, 12]}>
-                    <Col span={12}>
-                      <Radio.Button value="true" className="w-full text-center h-10 flex items-center justify-center font-medium">
+                  <Row gutter={[8, 8]}>
+                    <Col span={isRealAdmin ? 8 : 12}>
+                      <Radio.Button value="ATTENDED" className="w-full text-center h-10 flex items-center justify-center font-medium text-xs sm:text-sm">
                         ✓ Đã tham gia học
                       </Radio.Button>
                     </Col>
-                    <Col span={12}>
-                      <Radio.Button value="false" className="w-full text-center h-10 flex items-center justify-center font-medium">
-                        ✗ Không tham gia học
+                    <Col span={isRealAdmin ? 8 : 12}>
+                      <Radio.Button value="NOT_ATTENDED" className="w-full text-center h-10 flex items-center justify-center font-medium text-xs sm:text-sm">
+                        ✗ Không tham gia
                       </Radio.Button>
                     </Col>
+                    {isRealAdmin && (
+                      <Col span={8}>
+                        <Radio.Button value="NOT_REPORTED" className="w-full text-center h-10 flex items-center justify-center font-medium text-xs sm:text-sm">
+                          ⏳ Chưa báo cáo
+                        </Radio.Button>
+                      </Col>
+                    )}
                   </Row>
                 </Radio.Group>
               </Form.Item>
 
-              {/* Nếu tham gia học */}
-              {reportAttended ? (
+              {isRealAdmin && reportStatusMode !== "NOT_REPORTED" && (
+                <div className="mb-3 p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-700">
+                    Trạng thái xác nhận của Quản lý (Quyền Admin):
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      checked={adminManagerConfirmed}
+                      onChange={setAdminManagerConfirmed}
+                      checkedChildren="Đã xác nhận"
+                      unCheckedChildren="Chờ xác nhận"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Nếu Admin chọn đặt lại về Chưa báo cáo */}
+              {reportStatusMode === "NOT_REPORTED" ? (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message="Đặt lại trạng thái về Chưa báo cáo"
+                  description="Khi lưu, dữ liệu báo cáo kết quả và xác nhận trước đó của hồ sơ này sẽ được xóa sạch để đưa về trạng thái Chưa báo cáo."
+                />
+              ) : reportAttended ? (
                 <>
                   <Form.Item
                     name="resultDetails"
