@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Select, Form, Button, Table, message, notification, Spin, Modal, Input, Card, Upload, Alert, Tag, Tooltip, Switch, Tabs } from "antd";
+import { Select, Form, Button, Table, message, notification, Spin, Modal, Input, Card, Upload, Alert, Tag, Tooltip, Switch, Tabs, DatePicker } from "antd";
 import { getAllUsersCanSearchBanUser, updateUserInfo, disableUser, restoreUser, deleteUser, importUsersApi, syncUserRolesApi } from "../../api/auth";
 import { getAllPositions } from "../../api/PositionAPI";
 import { getAllDepartments } from "../../api/DepartmentAPI";
@@ -73,6 +73,9 @@ const UserListPage = () => {
   const [selectedDocIds, setSelectedDocIds] = useState([]);
   const [handoverActiveTab, setHandoverActiveTab] = useState("tasks");
   const [handoverSearch, setHandoverSearch] = useState("");
+  const [handoverDeadlineFilter, setHandoverDeadlineFilter] = useState("ALL");
+  const [handoverDeadlineRange, setHandoverDeadlineRange] = useState(null);
+  const [handoverPageSize, setHandoverPageSize] = useState(10);
   const [handoverForm] = Form.useForm();
 
   // Danh sách vai trò hiển thị và tra cứu
@@ -791,6 +794,9 @@ const UserListPage = () => {
     setSelectedTaskIds([]);
     setSelectedDocIds([]);
     setHandoverSearch("");
+    setHandoverDeadlineFilter("ALL");
+    setHandoverDeadlineRange(null);
+    setHandoverPageSize(10);
     handoverForm.resetFields();
     try {
       const res = await previewHandover(user._id);
@@ -1575,9 +1581,11 @@ const UserListPage = () => {
           setHandoverPreviewData(null);
           setSelectedTaskIds([]);
           setSelectedDocIds([]);
+          setHandoverDeadlineFilter("ALL");
+          setHandoverDeadlineRange(null);
         }}
         footer={null}
-        width={820}
+        width={920}
         destroyOnClose
       >
         <Spin spinning={handoverLoading} tip="Đang phân tích và xử lý bàn giao...">
@@ -1629,21 +1637,42 @@ const UserListPage = () => {
                 const term = handoverSearch.trim().toLowerCase();
                 const termNoAccent = removeVietnameseTones(term);
 
+                const matchesDeadline = (dateVal) => {
+                  if (handoverDeadlineFilter === "ALL") return true;
+                  if (handoverDeadlineFilter === "NO_DEADLINE") return !dateVal;
+                  if (!dateVal) return false;
+                  const d = dayjs(dateVal);
+                  const now = dayjs();
+                  if (handoverDeadlineFilter === "OVERDUE") {
+                    return d.endOf("day").isBefore(now);
+                  }
+                  if (handoverDeadlineFilter === "DUE_7_DAYS") {
+                    return !d.endOf("day").isBefore(now.startOf("day")) && !d.startOf("day").isAfter(now.add(7, "day").endOf("day"));
+                  }
+                  if (handoverDeadlineFilter === "THIS_MONTH") {
+                    return d.isSame(now, "month");
+                  }
+                  if (handoverDeadlineFilter === "RANGE" && handoverDeadlineRange?.[0] && handoverDeadlineRange?.[1]) {
+                    return !d.isBefore(handoverDeadlineRange[0].startOf("day")) && !d.isAfter(handoverDeadlineRange[1].endOf("day"));
+                  }
+                  return true;
+                };
+
                 const allTaskList = handoverPreviewData.tasks || [];
-                const filteredTasks = term
-                  ? allTaskList.filter((t) => {
-                      const text = `${t.title || ""} ${t.status || ""}`.toLowerCase();
-                      return text.includes(term) || removeVietnameseTones(text).includes(termNoAccent);
-                    })
-                  : allTaskList;
+                const filteredTasks = allTaskList.filter((t) => {
+                  if (!matchesDeadline(t.endDate)) return false;
+                  if (!term) return true;
+                  const text = `${t.title || ""} ${t.status || ""}`.toLowerCase();
+                  return text.includes(term) || removeVietnameseTones(text).includes(termNoAccent);
+                });
 
                 const allDocList = handoverPreviewData.pendingDocs || [];
-                const filteredDocs = term
-                  ? allDocList.filter((d) => {
-                      const text = `${d.docCode || ""} ${d.docNum || ""} ${d.shortDescription || ""}`.toLowerCase();
-                      return text.includes(term) || removeVietnameseTones(text).includes(termNoAccent);
-                    })
-                  : allDocList;
+                const filteredDocs = allDocList.filter((d) => {
+                  if (!matchesDeadline(d.deadlineDay)) return false;
+                  if (!term) return true;
+                  const text = `${d.docCode || ""} ${d.docNum || ""} ${d.shortDescription || ""}`.toLowerCase();
+                  return text.includes(term) || removeVietnameseTones(text).includes(termNoAccent);
+                });
 
                 const isTasksTab = handoverActiveTab === "tasks";
                 const currentFilteredIds = (isTasksTab ? filteredTasks : filteredDocs).map((item) => item._id);
@@ -1666,19 +1695,67 @@ const UserListPage = () => {
                   }
                 };
 
+                const handoverPagination = {
+                  pageSize: handoverPageSize,
+                  size: "small",
+                  showSizeChanger: true,
+                  pageSizeOptions: ["5", "10", "20", "50", "100"],
+                  onShowSizeChange: (_, size) => setHandoverPageSize(size),
+                  showTotal: (total, range) => `${range[0]}-${range[1]} / ${total} mục`,
+                };
+
+                const renderDeadlineCell = (d) => {
+                  if (!d) return <span className="text-slate-400">—</span>;
+                  const dt = dayjs(d);
+                  const isOverdue = dt.endOf("day").isBefore(dayjs());
+                  return (
+                    <span className={isOverdue ? "text-red-600 font-semibold text-xs" : "text-slate-700 text-xs"}>
+                      {dt.format("DD/MM/YYYY")}
+                    </span>
+                  );
+                };
+
                 return (
                   <div className="border border-slate-200 rounded-lg p-3 bg-slate-50/60 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Input
-                        size="small"
-                        allowClear
-                        prefix={<SearchOutlined className="text-slate-400" />}
-                        placeholder={isTasksTab ? "Tìm tên công việc..." : "Tìm số hiệu, trích yếu văn bản..."}
-                        value={handoverSearch}
-                        onChange={(e) => setHandoverSearch(e.target.value)}
-                        className="w-full sm:w-64"
-                      />
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+                        <Input
+                          size="small"
+                          allowClear
+                          prefix={<SearchOutlined className="text-slate-400" />}
+                          placeholder={isTasksTab ? "Tìm tên công việc..." : "Tìm số hiệu, trích yếu văn bản..."}
+                          value={handoverSearch}
+                          onChange={(e) => setHandoverSearch(e.target.value)}
+                          className="w-full sm:w-52"
+                        />
+                        <Select
+                          size="small"
+                          value={handoverDeadlineFilter}
+                          onChange={(val) => {
+                            setHandoverDeadlineFilter(val);
+                            if (val !== "RANGE") setHandoverDeadlineRange(null);
+                          }}
+                          className="w-44"
+                        >
+                          <Select.Option value="ALL">Tất cả hạn xử lý</Select.Option>
+                          <Select.Option value="OVERDUE">Quá hạn xử lý</Select.Option>
+                          <Select.Option value="DUE_7_DAYS">Hạn trong 7 ngày tới</Select.Option>
+                          <Select.Option value="THIS_MONTH">Hạn trong tháng này</Select.Option>
+                          <Select.Option value="NO_DEADLINE">Chưa có hạn xử lý</Select.Option>
+                          <Select.Option value="RANGE">Theo khoảng ngày...</Select.Option>
+                        </Select>
+                        {handoverDeadlineFilter === "RANGE" && (
+                          <DatePicker.RangePicker
+                            size="small"
+                            format="DD/MM/YYYY"
+                            value={handoverDeadlineRange}
+                            onChange={(dates) => setHandoverDeadlineRange(dates)}
+                            placeholder={["Từ ngày", "Đến ngày"]}
+                            className="w-56"
+                          />
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <Button size="small" onClick={handleSelectFiltered} disabled={currentFilteredIds.length === 0}>
                           Chọn tất cả ({currentFilteredIds.length})
                         </Button>
@@ -1705,8 +1782,8 @@ const UserListPage = () => {
                               size="small"
                               rowKey="_id"
                               dataSource={filteredTasks}
-                              pagination={{ pageSize: 5, size: "small" }}
-                              scroll={{ y: 200 }}
+                              pagination={handoverPagination}
+                              scroll={{ y: 320 }}
                               locale={{ emptyText: "Không có công việc tồn đọng nào" }}
                               rowSelection={{
                                 selectedRowKeys: selectedTaskIds,
@@ -1735,8 +1812,9 @@ const UserListPage = () => {
                                   title: "Hạn xử lý",
                                   dataIndex: "endDate",
                                   key: "endDate",
-                                  width: 100,
-                                  render: (d) => (d ? dayjs(d).format("DD/MM/YYYY") : "—"),
+                                  width: 105,
+                                  sorter: (a, b) => new Date(a.endDate || 0) - new Date(b.endDate || 0),
+                                  render: renderDeadlineCell,
                                 },
                               ]}
                             />
@@ -1750,8 +1828,8 @@ const UserListPage = () => {
                               size="small"
                               rowKey="_id"
                               dataSource={filteredDocs}
-                              pagination={{ pageSize: 5, size: "small" }}
-                              scroll={{ y: 200 }}
+                              pagination={handoverPagination}
+                              scroll={{ y: 320 }}
                               locale={{ emptyText: "Không có văn bản đang theo dõi xử lý nào" }}
                               rowSelection={{
                                 selectedRowKeys: selectedDocIds,
@@ -1782,8 +1860,9 @@ const UserListPage = () => {
                                   title: "Hạn xử lý",
                                   dataIndex: "deadlineDay",
                                   key: "deadlineDay",
-                                  width: 95,
-                                  render: (d) => (d ? dayjs(d).format("DD/MM/YYYY") : "—"),
+                                  width: 105,
+                                  sorter: (a, b) => new Date(a.deadlineDay || 0) - new Date(b.deadlineDay || 0),
+                                  render: renderDeadlineCell,
                                 },
                               ]}
                             />
