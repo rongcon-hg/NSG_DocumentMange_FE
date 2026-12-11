@@ -1511,8 +1511,8 @@ const WorkSchedulePage = () => {
               </Button>
             )}
 
-            {/* Manager, Hiệu trưởng & Admin: Import lịch từ Excel */}
-            {canDirectAdd && (
+            {/* Manager, Hiệu trưởng, Admin, Cấp trưởng & Cấp phó: Import lịch từ Excel */}
+            {(canDirectAdd || isCapTruong || isCapPho) && (
               <Button
                 icon={<UploadOutlined />}
                 onClick={() => {
@@ -3584,7 +3584,7 @@ const WorkSchedulePage = () => {
       </Modal>
 
       {/* Modal Quản lý Mẫu Lịch Công Tác Lặp Lại Định Kỳ */}
-      {canDirectAdd && (
+      {(canDirectAdd || isCapTruong || isCapPho) && (
         <RecurringWorkSchedulesModal
           open={recurringModalVisible}
           onCancel={() => setRecurringModalVisible(false)}
