@@ -633,7 +633,7 @@ export default function PhuLuc1BReport({
 
       {/* Thông tin cá nhân (chia 2 cột thẳng hàng cho giao diện, In & PDF) */}
       <div className="mb-4 text-xs sm:text-sm">
-        <table className="w-full border-collapse">
+        <table className="pl1b-info-table w-full border-collapse">
           <tbody>
             <tr>
               <td className="w-1/2 pr-4 py-0.5 align-top">
@@ -673,24 +673,24 @@ export default function PhuLuc1BReport({
       {/* A. NHÓM TIÊU CHÍ CHUNG (30 ĐIỂM) */}
       <div className="mb-4">
         <div className="font-bold text-xs uppercase mb-1">A. NHÓM TIÊU CHÍ CHUNG (30 ĐIỂM)</div>
-        <div className="overflow-x-auto w-full">
-          <table className="w-full border-collapse border border-black text-xs min-w-[680px]">
+        <div className="overflow-x-auto w-full print:overflow-visible">
+          <table className="w-full border-collapse border border-black text-xs table-fixed">
           <thead>
             <tr className="text-center font-bold bg-gray-100">
-              <th className="border border-black p-1.5 w-10">TT</th>
-              <th className="border border-black p-1.5 min-w-[200px]">Tiêu chí / Nội dung</th>
-              <th className="border border-black p-1.5 w-16">
+              <th className="border border-black p-1.5 w-[6%]">TT</th>
+              <th className="border border-black p-1.5 w-[38%]">Tiêu chí / Nội dung</th>
+              <th className="border border-black p-1.5 w-[10%]">
                 Đảm bảo<br /><span className="font-normal text-[10px]">(Đánh dấu x)</span>
               </th>
-              <th className="border border-black p-1.5 w-20">
+              <th className="border border-black p-1.5 w-[11%]">
                 Không đảm bảo<br /><span className="font-normal text-[10px]">(Đánh dấu x)</span>
               </th>
-              <th className="border border-black p-1.5 w-14">Điểm<br />tối đa</th>
-              <th className="border border-black p-1.5 w-24">
+              <th className="border border-black p-1.5 w-[9%]">Điểm<br />tối đa</th>
+              <th className="border border-black p-1.5 w-[14%]">
                 Điểm đạt<br />
                 <span className="font-normal text-[10px]">(Tối đa nếu đảm bảo; 0 nếu không đảm bảo)</span>
               </th>
-              <th className="border border-black p-1.5 min-w-[120px]">Ghi chú</th>
+              <th className="border border-black p-1.5 w-[12%]">Ghi chú</th>
             </tr>
           </thead>
           <tbody>
@@ -752,7 +752,7 @@ export default function PhuLuc1BReport({
                             type="text"
                             inputMode="decimal"
                             readOnly={isLockedForUser}
-                            className="w-12 text-center font-bold bg-transparent border-0 outline-none p-0 m-0 text-xs text-black shadow-none ring-0 focus:ring-0"
+                            className="screen-only w-full text-center font-bold bg-transparent border-0 outline-none p-0 m-0 text-xs text-black shadow-none ring-0 focus:ring-0"
                             value={currentVal}
                             onChange={(e) => {
                               if (isLockedForUser) return;
@@ -764,18 +764,20 @@ export default function PhuLuc1BReport({
                               }
                             }}
                           />
+                          <span className="hidden print-only">{currentVal}</span>
                         </td>
 
                         {/* Ghi chú */}
-                        <td className="border border-black p-1">
+                        <td className="border border-black p-1 break-words">
                           <input
                             type="text"
                             readOnly={isLockedForUser}
-                            className="w-full bg-transparent border-0 outline-none p-0 m-0 text-xs text-black shadow-none ring-0 focus:ring-0"
+                            className="screen-only w-full bg-transparent border-0 outline-none p-0 m-0 text-xs text-black shadow-none ring-0 focus:ring-0"
                             value={notes[item.code] || ''}
                             onChange={(e) => handleNoteChange(item.code, e.target.value)}
                             placeholder=""
                           />
+                          <span className="hidden print-only">{notes[item.code] || ''}</span>
                         </td>
                       </tr>
                     );

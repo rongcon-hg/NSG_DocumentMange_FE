@@ -1891,14 +1891,26 @@ const TaskReportPage = () => {
                         background: #fff;
                     }
                     table {
-                        width: 100%;
+                        width: 100% !important;
+                        min-width: 0 !important;
+                        max-width: 100% !important;
                         border-collapse: collapse;
                         border: 1px solid #000;
                         font-size: 12px;
                     }
                     th, td {
                         border: 1px solid #000;
-                        padding: 4px 6px;
+                        padding: 4px 5px;
+                        word-break: break-word;
+                    }
+                    table.pl1b-info-table,
+                    table.pl1b-info-table th,
+                    table.pl1b-info-table td {
+                        border: none !important;
+                        padding: 2px 4px !important;
+                    }
+                    .overflow-x-auto {
+                        overflow: visible !important;
                     }
                     th {
                         font-weight: bold;
@@ -2000,8 +2012,22 @@ const TaskReportPage = () => {
             const isLandscape = reportType === 'PL4' || reportType === 'IPCV';
             const fileName = `Bao_cao_danh_gia_cong_viec_${reportType}_${dayjs().format('YYYYMMDD_HHmm')}.pdf`;
 
-            // Tạo bản sao sạch (clean clone) loại bỏ toàn bộ phần tử linh tinh trước khi xuất PDF
+            // Tạo bản sao sạch (clean clone) loại bỏ toàn bộ phần tử linh tinh và ép đúng chiều rộng trang A4
             const clone = printElement.cloneNode(true);
+            const targetPdfWidth = isLandscape ? 1060 : 730;
+            clone.style.width = `${targetPdfWidth}px`;
+            clone.style.maxWidth = '100%';
+            clone.style.margin = '0 auto';
+            clone.style.boxSizing = 'border-box';
+            clone.querySelectorAll('.overflow-x-auto').forEach(el => {
+                el.style.overflow = 'visible';
+                el.style.width = '100%';
+            });
+            clone.querySelectorAll('table').forEach(tbl => {
+                tbl.style.width = '100%';
+                tbl.style.minWidth = '0';
+                tbl.style.maxWidth = '100%';
+            });
             clone.querySelectorAll('.print\\:hidden, .no-print, button, .ant-btn, .ant-alert').forEach(el => el.remove());
             clone.querySelectorAll('input').forEach(input => {
                 const textVal = input.value || '';
@@ -2022,6 +2048,7 @@ const TaskReportPage = () => {
                     logging: false,
                     scrollY: 0,
                     scrollX: 0,
+                    windowWidth: targetPdfWidth + 24,
                     backgroundColor: '#ffffff',
                 },
                 jsPDF: {
@@ -3132,8 +3159,15 @@ const TaskReportPage = () => {
                     table {
                         border-collapse: collapse !important;
                     }
-                    table, th, td {
+                    table:not(.pl1b-info-table),
+                    table:not(.pl1b-info-table) th,
+                    table:not(.pl1b-info-table) td {
                         border: 1px solid black !important;
+                    }
+                    table.pl1b-info-table,
+                    table.pl1b-info-table th,
+                    table.pl1b-info-table td {
+                        border: none !important;
                     }
                     @page {
                         size: ${(reportType === 'PL4' || reportType === 'IPCV') ? 'A4 landscape' : 'A4 portrait'};
