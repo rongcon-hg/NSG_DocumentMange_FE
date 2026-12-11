@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Select, Form, Button, Table, message, notification, Spin, Modal, Input, Card, Upload, Alert, Tag, Tooltip, Switch } from "antd";
+import { Select, Form, Button, Table, message, notification, Spin, Modal, Input, Card, Upload, Alert, Tag, Tooltip, Switch, Tabs } from "antd";
 import { getAllUsersCanSearchBanUser, updateUserInfo, disableUser, restoreUser, deleteUser, importUsersApi, syncUserRolesApi } from "../../api/auth";
 import { getAllPositions } from "../../api/PositionAPI";
 import { getAllDepartments } from "../../api/DepartmentAPI";
@@ -69,6 +69,10 @@ const UserListPage = () => {
   const [handoverLoading, setHandoverLoading] = useState(false);
   const [handoverTargetUser, setHandoverTargetUser] = useState(null);
   const [handoverPreviewData, setHandoverPreviewData] = useState(null);
+  const [selectedTaskIds, setSelectedTaskIds] = useState([]);
+  const [selectedDocIds, setSelectedDocIds] = useState([]);
+  const [handoverActiveTab, setHandoverActiveTab] = useState("tasks");
+  const [handoverSearch, setHandoverSearch] = useState("");
   const [handoverForm] = Form.useForm();
 
   // Danh sách vai trò hiển thị và tra cứu
@@ -784,11 +788,20 @@ const UserListPage = () => {
     setHandoverTargetUser(user);
     setIsHandoverModalVisible(true);
     setHandoverLoading(true);
+    setSelectedTaskIds([]);
+    setSelectedDocIds([]);
+    setHandoverSearch("");
     handoverForm.resetFields();
     try {
       const res = await previewHandover(user._id);
       if (res.success) {
-        setHandoverPreviewData(res.data);
+        const preview = res.data || {};
+        setHandoverPreviewData(preview);
+        const taskList = preview.tasks || [];
+        const docList = preview.pendingDocs || [];
+        setSelectedTaskIds(taskList.map((t) => t._id));
+        setSelectedDocIds(docList.map((d) => d._id));
+        setHandoverActiveTab(taskList.length === 0 && docList.length > 0 ? "docs" : "tasks");
       }
     } catch (err) {
       console.error("Lỗi preview bàn giao:", err);
@@ -801,26 +814,34 @@ const UserListPage = () => {
   // Thực hiện bàn giao
   const handleConfirmHandover = async (values) => {
     if (!handoverTargetUser) return;
+    if (selectedTaskIds.length === 0 && selectedDocIds.length === 0) {
+      message.warning("Vui lòng chọn ít nhất một công việc hoặc văn bản cần bàn giao!");
+      return;
+    }
     try {
       setHandoverLoading(true);
       const res = await executeHandover({
         fromUserId: handoverTargetUser._id,
         toUserId: values.toUserId,
         reason: values.reason,
-        transferTasks: true,
-        transferDocuments: true,
+        transferTasks: selectedTaskIds.length > 0,
+        transferDocuments: selectedDocIds.length > 0,
+        taskIds: selectedTaskIds,
+        docIds: selectedDocIds,
       });
       if (res.success) {
         message.success(res.message || "Bàn giao thành công!");
         setIsHandoverModalVisible(false);
         setHandoverTargetUser(null);
         setHandoverPreviewData(null);
+        setSelectedTaskIds([]);
+        setSelectedDocIds([]);
       } else {
         message.error(res.message || "Bàn giao thất bại.");
       }
     } catch (err) {
       console.error("Lỗi thực hiện bàn giao:", err);
-      message.error(err.message || "Lỗi khi thực hiện bàn giao.");
+      message.error(err?.response?.data?.message || err.message || "Lỗi khi thực hiện bàn giao.");
     } finally {
       setHandoverLoading(false);
     }
@@ -1552,9 +1573,11 @@ const UserListPage = () => {
           setIsHandoverModalVisible(false);
           setHandoverTargetUser(null);
           setHandoverPreviewData(null);
+          setSelectedTaskIds([]);
+          setSelectedDocIds([]);
         }}
         footer={null}
-        width={700}
+        width={820}
         destroyOnClose
       >
         <Spin spinning={handoverLoading} tip="Đang phân tích và xử lý bàn giao...">
@@ -1565,27 +1588,212 @@ const UserListPage = () => {
                 showIcon
                 message={
                   <span>
-                    Bàn giao toàn bộ nhiệm vụ đang xử lý của nhân sự: <b>{handoverTargetUser.name}</b> ({handoverTargetUser.email})
+                    Bàn giao nhiệm vụ đang xử lý của nhân sự: <b>{handoverTargetUser.name}</b> ({handoverTargetUser.email})
                   </span>
                 }
-                description="Hệ thống sẽ tự động quét các công việc (Task) chưa hoàn thành và các văn bản (Document) đang được phân công để chuyển giao sang nhân sự mới tiếp nhận, ghi vết lịch sử rõ ràng."
+                description="Chọn các công việc (Task) chưa hoàn thành và văn bản (Document) cần chuyển giao sang nhân sự mới tiếp nhận, hệ thống sẽ ghi vết lịch sử rõ ràng."
               />
 
-              {/* Thống kê tồn đọng */}
+              {/* Thống kê tồn đọng (bấm để chuyển tab danh sách) */}
               <div className="grid grid-cols-2 gap-3">
-                <Card size="small" className="bg-amber-50/60 border-amber-200">
+                <Card
+                  size="small"
+                  onClick={() => setHandoverActiveTab("tasks")}
+                  className={`cursor-pointer transition-all bg-amber-50/60 border-amber-200 ${
+                    handoverActiveTab === "tasks" ? "ring-2 ring-amber-400" : "hover:border-amber-300"
+                  }`}
+                >
                   <div className="text-xs text-amber-800 font-medium">📋 Công việc đang phụ trách / phối hợp:</div>
                   <div className="text-xl font-bold text-amber-700 mt-1">
-                    {handoverPreviewData ? handoverPreviewData.activeTasksCount : 0} <span className="text-xs font-normal">công việc</span>
+                    {selectedTaskIds.length}/{handoverPreviewData ? handoverPreviewData.activeTasksCount : 0}{" "}
+                    <span className="text-xs font-normal">công việc được chọn</span>
                   </div>
                 </Card>
-                <Card size="small" className="bg-blue-50/60 border-blue-200">
+                <Card
+                  size="small"
+                  onClick={() => setHandoverActiveTab("docs")}
+                  className={`cursor-pointer transition-all bg-blue-50/60 border-blue-200 ${
+                    handoverActiveTab === "docs" ? "ring-2 ring-blue-400" : "hover:border-blue-300"
+                  }`}
+                >
                   <div className="text-xs text-blue-800 font-medium">📄 Văn bản đang theo dõi xử lý:</div>
                   <div className="text-xl font-bold text-blue-700 mt-1">
-                    {handoverPreviewData ? handoverPreviewData.pendingDocsCount : 0} <span className="text-xs font-normal">văn bản</span>
+                    {selectedDocIds.length}/{handoverPreviewData ? handoverPreviewData.pendingDocsCount : 0}{" "}
+                    <span className="text-xs font-normal">văn bản được chọn</span>
                   </div>
                 </Card>
               </div>
+
+              {/* Danh sách cho phép tick chọn Công việc / Văn bản cần bàn giao */}
+              {handoverPreviewData && (() => {
+                const term = handoverSearch.trim().toLowerCase();
+                const termNoAccent = removeVietnameseTones(term);
+
+                const allTaskList = handoverPreviewData.tasks || [];
+                const filteredTasks = term
+                  ? allTaskList.filter((t) => {
+                      const text = `${t.title || ""} ${t.status || ""}`.toLowerCase();
+                      return text.includes(term) || removeVietnameseTones(text).includes(termNoAccent);
+                    })
+                  : allTaskList;
+
+                const allDocList = handoverPreviewData.pendingDocs || [];
+                const filteredDocs = term
+                  ? allDocList.filter((d) => {
+                      const text = `${d.docCode || ""} ${d.docNum || ""} ${d.shortDescription || ""}`.toLowerCase();
+                      return text.includes(term) || removeVietnameseTones(text).includes(termNoAccent);
+                    })
+                  : allDocList;
+
+                const isTasksTab = handoverActiveTab === "tasks";
+                const currentFilteredIds = (isTasksTab ? filteredTasks : filteredDocs).map((item) => item._id);
+                const selectedSet = new Set(isTasksTab ? selectedTaskIds : selectedDocIds);
+
+                const handleSelectFiltered = () => {
+                  if (isTasksTab) {
+                    setSelectedTaskIds((prev) => Array.from(new Set([...prev, ...currentFilteredIds])));
+                  } else {
+                    setSelectedDocIds((prev) => Array.from(new Set([...prev, ...currentFilteredIds])));
+                  }
+                };
+
+                const handleDeselectFiltered = () => {
+                  const removeSet = new Set(currentFilteredIds);
+                  if (isTasksTab) {
+                    setSelectedTaskIds((prev) => prev.filter((id) => !removeSet.has(id)));
+                  } else {
+                    setSelectedDocIds((prev) => prev.filter((id) => !removeSet.has(id)));
+                  }
+                };
+
+                return (
+                  <div className="border border-slate-200 rounded-lg p-3 bg-slate-50/60 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Input
+                        size="small"
+                        allowClear
+                        prefix={<SearchOutlined className="text-slate-400" />}
+                        placeholder={isTasksTab ? "Tìm tên công việc..." : "Tìm số hiệu, trích yếu văn bản..."}
+                        value={handoverSearch}
+                        onChange={(e) => setHandoverSearch(e.target.value)}
+                        className="w-full sm:w-64"
+                      />
+                      <div className="flex items-center gap-1.5">
+                        <Button size="small" onClick={handleSelectFiltered} disabled={currentFilteredIds.length === 0}>
+                          Chọn tất cả ({currentFilteredIds.length})
+                        </Button>
+                        <Button
+                          size="small"
+                          onClick={handleDeselectFiltered}
+                          disabled={currentFilteredIds.filter((id) => selectedSet.has(id)).length === 0}
+                        >
+                          Bỏ chọn
+                        </Button>
+                      </div>
+                    </div>
+
+                    <Tabs
+                      activeKey={handoverActiveTab}
+                      onChange={setHandoverActiveTab}
+                      size="small"
+                      items={[
+                        {
+                          key: "tasks",
+                          label: `Công việc (${selectedTaskIds.length}/${allTaskList.length})`,
+                          children: (
+                            <Table
+                              size="small"
+                              rowKey="_id"
+                              dataSource={filteredTasks}
+                              pagination={{ pageSize: 5, size: "small" }}
+                              scroll={{ y: 200 }}
+                              locale={{ emptyText: "Không có công việc tồn đọng nào" }}
+                              rowSelection={{
+                                selectedRowKeys: selectedTaskIds,
+                                onChange: (keys) => setSelectedTaskIds(keys),
+                                preserveSelectedRowKeys: true,
+                              }}
+                              columns={[
+                                {
+                                  title: "Tên công việc",
+                                  dataIndex: "title",
+                                  key: "title",
+                                  render: (val) => <span className="text-xs font-medium text-slate-800">{val}</span>,
+                                },
+                                {
+                                  title: "Trạng thái",
+                                  dataIndex: "status",
+                                  key: "status",
+                                  width: 115,
+                                  render: (st) => (
+                                    <Tag color={st === "IN_PROGRESS" ? "blue" : "orange"} className="text-[11px] m-0">
+                                      {st === "IN_PROGRESS" ? "Đang thực hiện" : "Chờ thực hiện"}
+                                    </Tag>
+                                  ),
+                                },
+                                {
+                                  title: "Hạn xử lý",
+                                  dataIndex: "endDate",
+                                  key: "endDate",
+                                  width: 100,
+                                  render: (d) => (d ? dayjs(d).format("DD/MM/YYYY") : "—"),
+                                },
+                              ]}
+                            />
+                          ),
+                        },
+                        {
+                          key: "docs",
+                          label: `Văn bản (${selectedDocIds.length}/${allDocList.length})`,
+                          children: (
+                            <Table
+                              size="small"
+                              rowKey="_id"
+                              dataSource={filteredDocs}
+                              pagination={{ pageSize: 5, size: "small" }}
+                              scroll={{ y: 200 }}
+                              locale={{ emptyText: "Không có văn bản đang theo dõi xử lý nào" }}
+                              rowSelection={{
+                                selectedRowKeys: selectedDocIds,
+                                onChange: (keys) => setSelectedDocIds(keys),
+                                preserveSelectedRowKeys: true,
+                              }}
+                              columns={[
+                                {
+                                  title: "Số hiệu",
+                                  dataIndex: "docCode",
+                                  key: "docCode",
+                                  width: 130,
+                                  render: (val, r) => (
+                                    <span className="text-xs font-semibold text-blue-700">
+                                      {val || (r.docNum ? `Số ${r.docNum}` : "—")}
+                                    </span>
+                                  ),
+                                },
+                                {
+                                  title: "Trích yếu nội dung",
+                                  dataIndex: "shortDescription",
+                                  key: "shortDescription",
+                                  render: (val) => (
+                                    <span className="text-xs text-slate-700 line-clamp-2">{val || "Không có trích yếu"}</span>
+                                  ),
+                                },
+                                {
+                                  title: "Hạn xử lý",
+                                  dataIndex: "deadlineDay",
+                                  key: "deadlineDay",
+                                  width: 95,
+                                  render: (d) => (d ? dayjs(d).format("DD/MM/YYYY") : "—"),
+                                },
+                              ]}
+                            />
+                          ),
+                        },
+                      ]}
+                    />
+                  </div>
+                );
+              })()}
 
               {/* Form bàn giao */}
               <Form form={handoverForm} layout="vertical" onFinish={handleConfirmHandover}>
@@ -1637,10 +1845,11 @@ const UserListPage = () => {
                     type="primary"
                     htmlType="submit"
                     loading={handoverLoading}
+                    disabled={selectedTaskIds.length === 0 && selectedDocIds.length === 0}
                     icon={<SwapOutlined />}
                     className="bg-purple-600 hover:bg-purple-700"
                   >
-                    Xác nhận Bàn giao tự động
+                    Xác nhận Bàn giao ({selectedTaskIds.length} việc, {selectedDocIds.length} văn bản)
                   </Button>
                 </div>
               </Form>
