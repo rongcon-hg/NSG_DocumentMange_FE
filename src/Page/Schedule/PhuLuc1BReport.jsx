@@ -631,36 +631,38 @@ export default function PhuLuc1BReport({
         <div className="font-bold text-sm uppercase">{periodLabel}</div>
       </div>
 
-      {/* Thông tin cá nhân */}
-      <div className="space-y-1 mb-4 text-xs sm:text-sm">
-        <div className="flex flex-wrap items-center gap-x-6">
-          <div>
-            Họ và tên: <strong className="uppercase">{userName}</strong>
-          </div>
-          <div>
-            Ngày sinh: <strong>{pl1bState?.dob || user.birthDate || '....................'}</strong>
-          </div>
-        </div>
+      {/* Thông tin cá nhân (chia 2 cột thẳng hàng cho giao diện, In & PDF) */}
+      <div className="mb-4 text-xs sm:text-sm">
+        <table className="w-full border-collapse">
+          <tbody>
+            <tr>
+              <td className="w-1/2 pr-4 py-0.5 align-top">
+                Họ và tên: <strong className="uppercase">{userName}</strong>
+              </td>
+              <td className="w-1/2 pl-2 py-0.5 align-top">
+                Ngày sinh: <strong>{pl1bState?.dob || user.birthDate || '....................'}</strong>
+              </td>
+            </tr>
+            <tr>
+              <td className="w-1/2 pr-4 py-0.5 align-top">
+                Chức vụ Đảng: <strong>{pl1bState?.partyRole || user.partyPosition || '....................'}</strong>
+              </td>
+              <td className="w-1/2 pl-2 py-0.5 align-top">
+                Chức vụ chính quyền: <strong>{userPosition || '....................'}</strong>
+              </td>
+            </tr>
+            <tr>
+              <td className="w-1/2 pr-4 py-0.5 align-top">
+                Chức vụ đoàn thể: <strong>{pl1bState?.unionRole || user.unionPosition || '....................'}</strong>
+              </td>
+              <td className="w-1/2 pl-2 py-0.5 align-top">
+                Đơn vị công tác: <strong>{deptName || 'Trường Cao đẳng Bách khoa Nam Sài Gòn'}</strong>
+              </td>
+            </tr>
+          </tbody>
+        </table>
 
-        <div className="flex flex-wrap items-center gap-x-6">
-          <div>
-            Chức vụ Đảng: <strong>{pl1bState?.partyRole || user.partyPosition || '....................'}</strong>
-          </div>
-          <div>
-            Chức vụ chính quyền: <strong>{userPosition}</strong>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-6">
-          <div>
-            Chức vụ đoàn thể: <strong>{pl1bState?.unionRole || user.unionPosition || '....................'}</strong>
-          </div>
-          <div>
-            Đơn vị công tác: <strong>{deptName || 'Trường Cao đẳng Bách khoa Nam Sài Gòn'}</strong>
-          </div>
-        </div>
-
-        <div className="pt-2">
+        <div className="pt-2.5">
           <div className="font-bold">I. Tự đánh giá kết quả thực hiện nhiệm vụ</div>
           <div className="italic text-xs text-gray-700">
             (Căn cứ vào nhiệm vụ được giao, cá nhân tự đánh giá kết quả thực hiện nhiệm vụ theo quý, như sau:)

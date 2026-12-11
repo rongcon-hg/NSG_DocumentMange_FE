@@ -83,16 +83,54 @@ export const addPhuLuc1BSheet = (workbook, record, pl1bState, sheetName = 'Phu_L
   r7.getCell(1).font = { name: 'Times New Roman', size: 12, bold: true };
   r7.getCell(1).alignment = { horizontal: 'center' };
 
-  // Thông tin cá nhân
-  const addInfoRow = (label1, val1, label2, val2) => {
-    const row = ws.addRow([label1, val1, '', '', label2, val2, '']);
-    row.font = { name: 'Times New Roman', size: 11 };
+  // Thông tin cá nhân: Gộp 2 cột lớn (A:C và D:G) để hiển thị đầy đủ, không bị cắt chữ và thẳng hàng
+  const addInfoRow = (label1, val1, label2, val2, uppercaseVal1 = false) => {
+    const row = ws.addRow(['', '', '', '', '', '', '']);
+    const rowNum = row.number;
+    ws.mergeCells(rowNum, 1, rowNum, 3);
+    ws.mergeCells(rowNum, 4, rowNum, 7);
+
+    const text1 = `${label1} `;
+    const value1 = uppercaseVal1 ? String(val1 || '').toUpperCase() : String(val1 || '');
+    const text2 = `${label2} `;
+    const value2 = String(val2 || '');
+
+    const c1 = row.getCell(1);
+    c1.value = {
+      richText: [
+        { text: text1, font: { name: 'Times New Roman', size: 11 } },
+        { text: value1, font: { name: 'Times New Roman', size: 11, bold: true } },
+      ],
+    };
+    c1.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+
+    const c2 = row.getCell(4);
+    c2.value = {
+      richText: [
+        { text: text2, font: { name: 'Times New Roman', size: 11 } },
+        { text: value2, font: { name: 'Times New Roman', size: 11, bold: true } },
+      ],
+    };
+    c2.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+
+    const maxLen = Math.max((text1 + value1).length, (text2 + value2).length);
+    row.height = maxLen > 52 ? 32 : 20;
     return row;
   };
 
-  addInfoRow('Họ và tên:', userName, 'Ngày sinh:', pl1bState?.dob || user.birthDate || '...');
-  addInfoRow('Chức vụ Đảng:', pl1bState?.partyRole || user.partyPosition || '...', 'Chức vụ chính quyền:', userPosition);
-  addInfoRow('Chức vụ đoàn thể:', pl1bState?.unionRole || user.unionPosition || '...', 'Đơn vị công tác:', deptName);
+  addInfoRow('Họ và tên:', userName, 'Ngày sinh:', pl1bState?.dob || user.birthDate || '....................', true);
+  addInfoRow(
+    'Chức vụ Đảng:',
+    pl1bState?.partyRole || user.partyPosition || '....................',
+    'Chức vụ chính quyền:',
+    userPosition || '....................'
+  );
+  addInfoRow(
+    'Chức vụ đoàn thể:',
+    pl1bState?.unionRole || user.unionPosition || '....................',
+    'Đơn vị công tác:',
+    deptName || 'Trường Cao đẳng Bách khoa Nam Sài Gòn'
+  );
 
   const introRow = ws.addRow(['I. Tự đánh giá kết quả thực hiện nhiệm vụ:']);
   introRow.font = { name: 'Times New Roman', size: 11, bold: true };
