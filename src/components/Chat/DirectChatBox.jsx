@@ -7,6 +7,7 @@ import {
   MinusOutlined,
 } from "@ant-design/icons";
 import axiosInstance from "../../api/axiosInstance";
+import { playNewMessageSound } from "../../utils/chatNotificationSound";
 
 const DirectChatBox = ({
   partner,
@@ -31,6 +32,8 @@ const DirectChatBox = ({
   const [sending, setSending] = useState(false);
   const messagesEndRef = useRef(null);
   const pollTimerRef = useRef(null);
+  const knownMessageIdsRef = useRef(new Set());
+  const hasLoadedInitialRef = useRef(false);
 
   const partnerId = partner?._id;
 
@@ -46,7 +49,20 @@ const DirectChatBox = ({
     try {
       const res = await axiosInstance.get(`/api/messages/conversation/${partnerId}`);
       if (res.data?.success) {
-        setMessages(res.data.data || []);
+        const nextList = res.data.data || [];
+        if (hasLoadedInitialRef.current && silent) {
+          const hasIncomingNewMsg = nextList.some((m) => {
+            const msgId = m?._id;
+            const senderId = String(m?.sender?._id || m?.sender || "");
+            return msgId && !knownMessageIdsRef.current.has(msgId) && senderId !== String(currentUserId || "");
+          });
+          if (hasIncomingNewMsg) {
+            playNewMessageSound();
+          }
+        }
+        knownMessageIdsRef.current = new Set(nextList.map((m) => m._id).filter(Boolean));
+        hasLoadedInitialRef.current = true;
+        setMessages(nextList);
         if (unreadCount > 0 || (res.data.markedReadCount || 0) > 0) {
           if (onMessagesRead) onMessagesRead();
         }

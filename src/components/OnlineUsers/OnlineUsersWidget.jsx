@@ -5,10 +5,18 @@ import {
   ReloadOutlined,
   SearchOutlined,
   MessageOutlined,
+  SoundOutlined,
+  AudioMutedOutlined,
 } from "@ant-design/icons";
 import axiosInstance from "../../api/axiosInstance";
 import Cookies from "js-cookie";
 import DirectChatBox from "../Chat/DirectChatBox";
+import {
+  initChatAudioUnlock,
+  isChatSoundEnabled,
+  setChatSoundEnabled,
+  playNewMessageSound,
+} from "../../utils/chatNotificationSound";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8081";
 
@@ -104,6 +112,8 @@ const OnlineUsersWidget = () => {
   const unreadTimerRef = useRef(null);
   const lastHeartbeatAtRef = useRef(0);
   const lastUnreadAtRef = useRef(0);
+  const prevTotalUnreadRef = useRef(null);
+  const [soundEnabled, setSoundEnabled] = useState(() => isChatSoundEnabled());
 
   // Lấy current user từ cookie & token nếu có
   const currentUser = (() => {
@@ -158,8 +168,14 @@ const OnlineUsersWidget = () => {
     try {
       const res = await axiosInstance.get("/api/messages/unread-summary");
       if (res.data?.success) {
+        const nextTotal = res.data.totalUnread || 0;
+        if (prevTotalUnreadRef.current !== null && nextTotal > prevTotalUnreadRef.current) {
+          playNewMessageSound();
+        }
+        prevTotalUnreadRef.current = nextTotal;
+
         setUnreadSummary({
-          totalUnread: res.data.totalUnread || 0,
+          totalUnread: nextTotal,
           unreadByPartner: res.data.unreadByPartner || {},
           recentChatMap: res.data.recentChatMap || {},
           partners: res.data.partners || {},
@@ -262,7 +278,10 @@ const OnlineUsersWidget = () => {
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
+    const removeAudioUnlock = initChatAudioUnlock();
+
     return () => {
+      removeAudioUnlock();
       if (timerRef.current) clearInterval(timerRef.current);
       if (unreadTimerRef.current) clearInterval(unreadTimerRef.current);
       window.removeEventListener("resize", handleResize);
@@ -453,17 +472,40 @@ const OnlineUsersWidget = () => {
             />
           )}
         </div>
-        <Tooltip title="Làm mới danh sách">
-          <button
-            onClick={() => {
-              sendHeartbeat(true);
-              fetchAllContacts(true);
-            }}
-            className="p-1 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded transition-colors flex-shrink-0"
-          >
-            <ReloadOutlined spin={loading || contactsLoading} />
-          </button>
-        </Tooltip>
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <Tooltip title={soundEnabled ? "Tắt âm thanh thông báo tin nhắn" : "Bật âm thanh thông báo & nghe thử"}>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundEnabled;
+                setSoundEnabled(next);
+                setChatSoundEnabled(next);
+                if (next) {
+                  playNewMessageSound({ force: true });
+                }
+              }}
+              className={`p-1 rounded transition-colors flex-shrink-0 ${
+                soundEnabled
+                  ? "text-emerald-600 hover:bg-emerald-50"
+                  : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+              }`}
+            >
+              {soundEnabled ? <SoundOutlined /> : <AudioMutedOutlined />}
+            </button>
+          </Tooltip>
+          <Tooltip title="Làm mới danh sách">
+            <button
+              type="button"
+              onClick={() => {
+                sendHeartbeat(true);
+                fetchAllContacts(true);
+              }}
+              className="p-1 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded transition-colors flex-shrink-0"
+            >
+              <ReloadOutlined spin={loading || contactsLoading} />
+            </button>
+          </Tooltip>
+        </div>
       </div>
 
       {/* 2 Tabs: Trực tuyến | Ngoại tuyến */}
