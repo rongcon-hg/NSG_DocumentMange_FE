@@ -1500,8 +1500,8 @@ const WorkSchedulePage = () => {
               Làm mới
             </Button>
 
-            {/* Manager, Hiệu trưởng & Admin: Mẫu lịch lặp lại định kỳ */}
-            {canDirectAdd && (
+            {/* Manager, Hiệu trưởng, Admin, Cấp trưởng & Cấp phó: Mẫu lịch lặp lại định kỳ */}
+            {(canDirectAdd || isCapTruong || isCapPho) && (
               <Button
                 icon={<SyncOutlined />}
                 onClick={() => setRecurringModalVisible(true)}

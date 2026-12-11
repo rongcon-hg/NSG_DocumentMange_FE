@@ -282,6 +282,11 @@ const RecurringWorkSchedulesModal = ({ open, onCancel, onSuccess }) => {
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
             {r.host && <span>Chủ trì: <b>{r.host}</b></span>}
             {r.location && <span>• Địa điểm: <b>{r.location}</b></span>}
+            {r.createdBy?.name && (
+              <span>
+                • Người tạo: <b>{r.createdBy.name}</b>
+              </span>
+            )}
           </div>
         </div>
       ),
