@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { RobotOutlined, CloseOutlined, SendOutlined, FileTextOutlined } from '@ant-design/icons';
-import { Button, Input, Spin } from 'antd';
+import { useState, useEffect, useRef } from 'react';
+import { RobotOutlined, CloseOutlined, SendOutlined, FileTextOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Button, Input, Spin, Tooltip } from 'antd';
 import axiosInstance from '../../api/axiosInstance';
 
 const ChatbotWidget = () => {
@@ -21,7 +21,7 @@ const ChatbotWidget = () => {
             if (res.data.success && res.data.data.isActive) {
                 setConfig(res.data.data);
             }
-        } catch (error) {
+        } catch {
             console.error("Failed to load chatbot config");
         }
     };
@@ -57,11 +57,11 @@ const ChatbotWidget = () => {
 
     const handleSend = async (customMessage) => {
         const textToSend = typeof customMessage === 'string' ? customMessage : inputValue;
-        if (!textToSend.trim()) return;
+        if (!textToSend.trim() || loading) return;
         
-        // Extract chat history
+        // Extract chat history (chỉ giữ tin nhắn có nội dung hợp lệ)
         const chatHistory = messages
-            .filter(m => m.sender === 'user' || m.sender === 'bot')
+            .filter(m => (m.sender === 'user' || m.sender === 'bot') && typeof m.text === 'string' && m.text.trim())
             .map(m => ({
                 role: m.sender === 'user' ? 'user' : 'model',
                 parts: [{ text: m.text }]
@@ -79,14 +79,18 @@ const ChatbotWidget = () => {
                 '/chatbot/chat', 
                 { message: textToSend, history: chatHistory }
             );
-            if (res.data.success) {
+            if (res.data.success && res.data.reply) {
                 setMessages(prev => [...prev, { sender: 'bot', text: res.data.reply }]);
             } else {
-                setMessages(prev => [...prev, { sender: 'bot', text: 'Ối, hệ thống AI đang hơi bận một chút 😅. Bạn vui lòng thử lại sau vài giây nhé!' }]);
+                setMessages(prev => [...prev, { sender: 'bot', text: res.data?.message || 'Ối, hệ thống AI đang hơi bận một chút 😅. Bạn vui lòng thử lại sau vài giây nhé!' }]);
             }
         } catch (error) {
             console.error("Chat error:", error);
-            setMessages(prev => [...prev, { sender: 'bot', text: 'Rất xin lỗi bạn, đường truyền tới máy chủ AI đang bị gián đoạn 🛠️. Bạn đợi một chút rồi thử lại nha!' }]);
+            const serverMsg = error?.response?.data?.message;
+            setMessages(prev => [...prev, {
+                sender: 'bot',
+                text: serverMsg || 'Rất xin lỗi bạn, đường truyền tới máy chủ AI đang bị gián đoạn 🛠️. Bạn đợi một chút rồi thử lại nha!'
+            }]);
         } finally {
             setLoading(false);
         }
@@ -103,6 +107,7 @@ const ChatbotWidget = () => {
     };
 
     const parseMessage = (text) => {
+        if (typeof text !== 'string' || !text) return '';
         // Find markdown links [Text](URL)
         const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
         const parts = [];
@@ -142,7 +147,9 @@ const ChatbotWidget = () => {
 
     const chatWindowStyle = {
         width: width || '350px',
+        maxWidth: 'calc(100vw - 24px)',
         height: height || '480px',
+        maxHeight: 'calc(100vh - 110px)',
         backgroundColor: '#fff',
         borderRadius: '12px',
         boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
@@ -158,9 +165,18 @@ const ChatbotWidget = () => {
                 <div style={{ backgroundColor: primaryColor, padding: '12px 16px', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold' }}>
                         <RobotOutlined style={{ fontSize: '20px' }} />
-                        <span>ChabotAI NSG-Office</span>
+                        <span>ChatbotAI NSG-Office</span>
                     </div>
-                    <CloseOutlined style={{ cursor: 'pointer' }} onClick={() => setIsOpen(false)} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <Tooltip title="Làm mới hội thoại">
+                            <ReloadOutlined
+                                style={{ cursor: 'pointer', fontSize: '14px' }}
+                                spin={loading}
+                                onClick={() => !loading && initChat()}
+                            />
+                        </Tooltip>
+                        <CloseOutlined style={{ cursor: 'pointer' }} onClick={() => setIsOpen(false)} />
+                    </div>
                 </div>
                 <div style={{ flex: 1, padding: '16px', overflowY: 'auto', backgroundColor: '#f9f9f9', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     {messages.map((msg, idx) => (
@@ -200,11 +216,12 @@ const ChatbotWidget = () => {
                     <Input 
                         value={inputValue}
                         onChange={e => setInputValue(e.target.value)}
-                        onPressEnter={handleSend}
+                        onPressEnter={() => handleSend()}
+                        disabled={loading}
                         placeholder="Nhập câu hỏi..." 
                         style={{ flex: 1 }}
                     />
-                    <Button type="primary" style={{ backgroundColor: primaryColor, borderColor: primaryColor }} icon={<SendOutlined />} onClick={handleSend} />
+                    <Button type="primary" disabled={loading} style={{ backgroundColor: primaryColor, borderColor: primaryColor }} icon={<SendOutlined />} onClick={() => handleSend()} />
                 </div>
             </div>
             
