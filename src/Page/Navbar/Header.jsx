@@ -7,6 +7,7 @@ import PropTypes from "prop-types";
 import { useNotificationContext } from "../../context/NotificationContext.jsx";
 import { useSystemConfig } from "../../context/SystemConfigContext.jsx";
 import { useTheme } from "../../context/ThemeContext.jsx";
+import { TetHeaderOverlay, isTetThemePreset } from "../../components/TetDecorations.jsx";
 import { getPendingRepliesForRecipient } from "../../api/repliedDocApi.js";
 import { getDeadlineStatusCounts } from "../../api/documentApi.js";
 import { clearAuthSession } from "../../utils/authUtils.js";
@@ -260,7 +261,7 @@ const AppHeader = ({ onMenuClick }) => {
 
   return (
     <Header
-      className="app-header-gradient"
+      className="app-header-gradient relative overflow-hidden"
       style={{
         display: "flex",
         justifyContent: "space-between",
@@ -272,6 +273,7 @@ const AppHeader = ({ onMenuClick }) => {
         background: theme?.headerBg || "var(--app-header-bg, linear-gradient(90deg, #0a2540 0%, #0d3868 50%, #154c8a 100%))",
       }}
     >
+      {isTetThemePreset(theme?.preset) && <TetHeaderOverlay />}
       {/* Left side - Menu button and Logo */}
       <div className="flex items-center space-x-3">
         {/* Mobile menu button */}

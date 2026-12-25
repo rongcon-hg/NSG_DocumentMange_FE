@@ -12,6 +12,7 @@ import { isBghUser, isHieuTruongUser, isCapTruongUser, isCapPhoUser } from "../.
 import { getExternalMenusApi } from "../../api/externalMenuApi.js";
 import { getPendingWorkScheduleCount } from "../../api/workScheduleApi.js";
 import { useTheme } from "../../context/ThemeContext.jsx";
+import { TetSidebarOverlay, isTetThemePreset } from "../../components/TetDecorations.jsx";
 import citySkyline from "../../assets/sidebar-city-skyline.png";
 import "./bell.css";
 import PWAInstallAndNotify from "../../components/PWA/PWAInstallAndNotify.jsx";
@@ -711,6 +712,7 @@ const Sidebar = ({ mobileOpen, onMobileClose, onMenuItemClick }) => {
       className="h-full text-white flex flex-col overflow-hidden app-sidebar-gradient relative"
       style={{ background: theme?.sidebarBg || "var(--app-sidebar-bg, linear-gradient(180deg, #0a2540 0%, #0f335a 50%, #154275 100%))" }}
     >
+      {isTetThemePreset(theme?.preset) && <TetSidebarOverlay />}
       <div className={`flex items-center ${isCollapsed ? "flex-col gap-2 px-1 py-3" : "justify-between px-4 py-3"} border-b border-white/10 relative flex-shrink-0 z-10`}>
         {/* Bên trái nút Thu gọn/Mở rộng: Cài App & Bật tắt thông báo */}
         <div className="flex items-center min-w-0">

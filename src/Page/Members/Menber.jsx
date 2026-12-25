@@ -7,6 +7,7 @@ import { getUserInfo, updateUserInfo, uploadAvatarApi, deleteAvatarApi } from ".
 import axiosInstance from "../../api/axiosInstance";
 import { useNotificationContext } from "../../context/NotificationContext";
 import { useTheme, THEME_PRESETS, DEFAULT_THEME } from "../../context/ThemeContext";
+import { TetMembersBanner, isTetThemePreset } from "../../components/TetDecorations";
 import GoogleAuthButton from "../../components/GoogleAuthButton";
 import { formatFileName } from "../../utils/formatFileName";
 import { useNavigate } from "react-router-dom";
@@ -375,9 +376,14 @@ const Member = () => {
     return (
         <div className="h-screen bg-gray-100 flex justify-center items-center p-6">
             <div className="bg-white rounded-lg shadow-md w-full h-full p-8 overflow-y-auto">
-                <h2 className="text-2xl font-semibold text-gray-800 mb-6">
+                <h2 className="text-2xl font-semibold text-gray-800 mb-4">
                     Quản lý thông tin cá nhân
                 </h2>
+
+                <TetMembersBanner
+                    currentPreset={currentPreset}
+                    onApplyTetPreset={handleSelectPreset}
+                />
 
                 <Form form={form} layout="vertical" onFinish={handleUpdate}>
                     <div className="flex flex-wrap">
@@ -889,16 +895,19 @@ const Member = () => {
                                         <div className="w-full h-32 rounded-lg overflow-hidden border border-slate-300 shadow-md flex flex-col bg-white">
                                             {/* Header Preview */}
                                             <div 
-                                                className="h-10 px-3 flex items-center justify-between transition-all duration-300"
+                                                className="h-10 px-3 flex items-center justify-between transition-all duration-300 relative overflow-hidden"
                                                 style={{ background: currentPreset === "custom" ? customHeader : (presets.find(p => p.key === currentPreset)?.headerBg || theme.headerBg) }}
                                             >
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex items-center gap-2 relative z-10">
                                                     <div className="w-5 h-5 rounded bg-white/20 flex items-center justify-center text-[10px] text-white font-bold">
                                                         NSG
                                                     </div>
-                                                    <span className="text-white text-xs font-semibold tracking-tight">HỆ THỐNG VĂN PHÒNG SỐ</span>
+                                                    <span className="text-white text-xs font-semibold tracking-tight">
+                                                        {isTetThemePreset(currentPreset) ? "🏮 HỆ THỐNG VĂN PHÒNG SỐ • TẾT VIỆT" : "HỆ THỐNG VĂN PHÒNG SỐ"}
+                                                    </span>
                                                 </div>
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex items-center gap-2 relative z-10">
+                                                    {isTetThemePreset(currentPreset) && <span className="text-xs">🌼</span>}
                                                     <div className="w-3 h-3 rounded-full bg-white/30" />
                                                     <div className="w-5 h-5 rounded-full bg-white/40" />
                                                 </div>
