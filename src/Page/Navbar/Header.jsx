@@ -8,6 +8,7 @@ import { useNotificationContext } from "../../context/NotificationContext.jsx";
 import { useSystemConfig } from "../../context/SystemConfigContext.jsx";
 import { useTheme } from "../../context/ThemeContext.jsx";
 import { TetHeaderOverlay } from "../../components/TetDecorations.jsx";
+import SeasonalMusicToggle from "../../components/SeasonalMusicToggle.jsx";
 import { isFestiveThemePreset } from "../../utils/seasonalEvents.js";
 import { getPendingRepliesForRecipient } from "../../api/repliedDocApi.js";
 import { getDeadlineStatusCounts } from "../../api/documentApi.js";
@@ -306,8 +307,9 @@ const AppHeader = ({ onMenuClick }) => {
         </div>
       </div>
 
-      {/* Right side - Bell notification and User info */}
-      <div className="flex items-center gap-2 sm:gap-4">
+      {/* Right side - Music toggle, Bell notification and User info */}
+      <div className="flex items-center gap-2 sm:gap-4 relative z-10">
+        <SeasonalMusicToggle compact />
         {/* Bell notification */}
           <Popover
 

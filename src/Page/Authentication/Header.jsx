@@ -2,6 +2,7 @@ import { Layout } from "antd";
 import PropTypes from "prop-types";
 import { useSystemConfig } from "../../context/SystemConfigContext";
 import { TetHeaderOverlay } from "../../components/TetDecorations.jsx";
+import SeasonalMusicToggle from "../../components/SeasonalMusicToggle.jsx";
 import { isFestiveThemePreset } from "../../utils/seasonalEvents.js";
 
 const { Header } = Layout;
@@ -12,7 +13,7 @@ const AppHeader = ({ themeHeaderBg, presetKey }) => {
 
   return (
     <Header
-      className="fixed w-full top-0 p-2 z-50 left-0 flex items-center shadow-md px-3 sm:px-6 h-14 sm:h-16 overflow-hidden transition-all duration-300"
+      className="fixed w-full top-0 p-2 z-50 left-0 flex items-center justify-between shadow-md px-3 sm:px-6 h-14 sm:h-16 overflow-hidden transition-all duration-300"
       style={
         hasThemedHeader
           ? { background: themeHeaderBg, color: "#fff" }
@@ -33,6 +34,13 @@ const AppHeader = ({ themeHeaderBg, presetKey }) => {
         >
           {config?.organizationName || "Trường Cao Đẳng Bách Khoa Nam Sài Gòn"}
         </h1>
+      </div>
+      <div className="relative z-10 flex-shrink-0 ml-2">
+        <SeasonalMusicToggle
+          presetOverride={presetKey}
+          compact
+          lightMode={!hasThemedHeader}
+        />
       </div>
     </Header>
   );
