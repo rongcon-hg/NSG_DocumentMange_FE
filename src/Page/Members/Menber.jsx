@@ -9,6 +9,7 @@ import { useNotificationContext } from "../../context/NotificationContext";
 import { useTheme, THEME_PRESETS, DEFAULT_THEME } from "../../context/ThemeContext";
 import { TetMembersBanner } from "../../components/TetDecorations";
 import SeasonalMusicToggle from "../../components/SeasonalMusicToggle";
+import SeasonalEffectsToggle from "../../components/SeasonalEffectsToggle";
 import { isFestiveThemePreset, isTetThemePreset } from "../../utils/seasonalEvents";
 import GoogleAuthButton from "../../components/GoogleAuthButton";
 import { formatFileName } from "../../utils/formatFileName";
@@ -881,9 +882,9 @@ const Member = () => {
                                                 <span className="font-semibold">Cá nhân hóa giao diện (Màu sắc Header & Menu)</span>
                                             </div>
                                             <div className="flex flex-wrap items-center gap-2">
+                                                <SeasonalEffectsToggle />
                                                 <SeasonalMusicToggle
                                                     presetOverride={currentPreset}
-                                                    compact
                                                     lightMode
                                                 />
                                                 <Button

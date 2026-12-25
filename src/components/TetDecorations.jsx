@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { useTheme } from "../context/ThemeContext.jsx";
 import {
@@ -6,6 +7,28 @@ import {
   isFestiveThemePreset,
   isTetThemePreset,
 } from "../utils/seasonalEvents.js";
+
+const useSeasonalEffectsEnabled = () => {
+  const [enabled, setEnabled] = useState(() => {
+    try {
+      return localStorage.getItem("seasonal_effects_enabled") !== "false";
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    const onSync = (e) => {
+      if (typeof e?.detail === "boolean") {
+        setEnabled(e.detail);
+      }
+    };
+    window.addEventListener("seasonal-effects-sync", onSync);
+    return () => window.removeEventListener("seasonal-effects-sync", onSync);
+  }, []);
+
+  return enabled;
+};
 
 const LanternSvg = ({ size = 26, className = "" }) => (
   <svg
@@ -101,8 +124,9 @@ StarSparkleSvg.propTypes = { size: PropTypes.number, color: PropTypes.string, cl
 
 export const TetHeaderOverlay = ({ presetKey }) => {
   const { theme } = useTheme();
+  const effectsEnabled = useSeasonalEffectsEnabled();
   const decoType = getThemeDecorationType(presetKey || theme?.preset);
-  if (!decoType) return null;
+  if (!effectsEnabled || !decoType) return null;
 
   const borderGradient =
     decoType === "christmas"
@@ -161,8 +185,9 @@ TetHeaderOverlay.propTypes = { presetKey: PropTypes.string };
 
 export const TetSidebarOverlay = ({ presetKey }) => {
   const { theme } = useTheme();
+  const effectsEnabled = useSeasonalEffectsEnabled();
   const decoType = getThemeDecorationType(presetKey || theme?.preset);
-  if (!decoType) return null;
+  if (!effectsEnabled || !decoType) return null;
 
   return (
     <div
@@ -292,9 +317,10 @@ const FALLING_BLOSSOMS = [
 
 export const TetFallingBlossoms = ({ presetKeyOverride }) => {
   const { theme } = useTheme();
+  const effectsEnabled = useSeasonalEffectsEnabled();
   const activeKey = presetKeyOverride || theme?.preset;
   const decoType = getThemeDecorationType(activeKey);
-  if (!decoType || !isFestiveThemePreset(activeKey)) return null;
+  if (!effectsEnabled || !decoType || !isFestiveThemePreset(activeKey)) return null;
 
   const renderParticle = (item) => {
     if (decoType === "christmas") {
