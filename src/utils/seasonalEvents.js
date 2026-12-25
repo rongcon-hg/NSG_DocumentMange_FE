@@ -255,3 +255,133 @@ export const getCurrentSeasonalEvent = (now = new Date()) => {
     suggestedPresetLabel: "✨ Dùng giao diện Xanh Đại Dương",
   };
 };
+
+/**
+ * Tính thông tin đếm ngược ngày lễ sắp tới (trong vòng maxDays ngày, mặc định 30 ngày)
+ * hoặc thông báo ngày lễ đang diễn ra. Trả về null nếu không có lễ trong 30 ngày tới.
+ */
+export const getHolidayCountdownInfo = (now = new Date(), maxDays = 30) => {
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const years = [now.getFullYear(), now.getFullYear() + 1];
+  const holidays = [];
+
+  years.forEach((yr) => {
+    holidays.push(
+      {
+        name: `Tết Dương Lịch ${yr}`,
+        emoji: "🎆",
+        start: new Date(yr, 0, 1),
+        end: new Date(yr, 0, 1),
+        gradient: "linear-gradient(135deg, #312e81 0%, #4f46e5 65%, #b45309 100%)",
+      },
+      {
+        name: "Ngày Thầy thuốc VN",
+        emoji: "💐",
+        start: new Date(yr, 1, 27),
+        end: new Date(yr, 1, 27),
+        gradient: "linear-gradient(135deg, #0f766e 0%, #0284c7 100%)",
+      },
+      {
+        name: "Quốc tế Phụ nữ 08/3",
+        emoji: "🌷",
+        start: new Date(yr, 2, 8),
+        end: new Date(yr, 2, 8),
+        gradient: "linear-gradient(135deg, #be185d 0%, #f43f5e 100%)",
+      },
+      {
+        name: "Giải phóng MN & 01/5",
+        emoji: "🇻🇳",
+        start: new Date(yr, 3, 30),
+        end: new Date(yr, 4, 1),
+        gradient: "linear-gradient(135deg, #991b1b 0%, #dc2626 65%, #b45309 100%)",
+      },
+      {
+        name: "Quốc khánh 02/9",
+        emoji: "🇻🇳",
+        start: new Date(yr, 8, 2),
+        end: new Date(yr, 8, 2),
+        gradient: "linear-gradient(135deg, #991b1b 0%, #dc2626 65%, #d97706 100%)",
+      },
+      {
+        name: "Phụ nữ Việt Nam 20/10",
+        emoji: "🌸",
+        start: new Date(yr, 9, 20),
+        end: new Date(yr, 9, 20),
+        gradient: "linear-gradient(135deg, #9d174d 0%, #ec4899 100%)",
+      },
+      {
+        name: "Nhà giáo Việt Nam 20/11",
+        emoji: "🎓",
+        start: new Date(yr, 10, 20),
+        end: new Date(yr, 10, 20),
+        gradient: "linear-gradient(135deg, #1e3a8a 0%, #2563eb 60%, #b45309 100%)",
+      },
+      {
+        name: "Giáng Sinh An Lành",
+        emoji: "🎄",
+        start: new Date(yr, 11, 24),
+        end: new Date(yr, 11, 25),
+        gradient: "linear-gradient(135deg, #065f46 0%, #059669 55%, #b91c1c 100%)",
+      }
+    );
+
+    const tet = LUNAR_TET_DATES[yr];
+    if (tet) {
+      const tetStart = new Date(yr, tet[0] - 1, tet[1]);
+      const tetEnd = new Date(yr, tet[0] - 1, tet[1] + 2);
+      holidays.push({
+        name: `Tết Nguyên Đán ${yr}`,
+        emoji: "🏮",
+        start: tetStart,
+        end: tetEnd,
+        gradient: "linear-gradient(135deg, #991b1b 0%, #dc2626 60%, #d97706 100%)",
+      });
+    }
+
+    const hung = HUNG_KINGS_DATES[yr];
+    if (hung) {
+      const hungDate = new Date(yr, hung[0] - 1, hung[1]);
+      holidays.push({
+        name: "Giỗ Tổ Hùng Vương",
+        emoji: "🪷",
+        start: hungDate,
+        end: hungDate,
+        gradient: "linear-gradient(135deg, #7f1d1d 0%, #b45309 100%)",
+      });
+    }
+  });
+
+  // 1. Ưu tiên kiểm tra ngày lễ đang diễn ra hôm nay
+  for (const h of holidays) {
+    if (todayStart >= h.start && todayStart <= h.end) {
+      return {
+        status: "ACTIVE",
+        name: h.name,
+        emoji: h.emoji,
+        gradient: h.gradient,
+        daysLeft: 0,
+        targetDateStr: `${String(h.start.getDate()).padStart(2, "0")}/${String(h.start.getMonth() + 1).padStart(2, "0")}`,
+      };
+    }
+  }
+
+  // 2. Tìm ngày lễ sắp tới trong phạm vi maxDays (30 ngày)
+  let nearest = null;
+  for (const h of holidays) {
+    const diffDays = Math.round((h.start.getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDays >= 1 && diffDays <= maxDays) {
+      if (!nearest || diffDays < nearest.daysLeft) {
+        nearest = {
+          status: "COUNTDOWN",
+          name: h.name,
+          emoji: h.emoji,
+          gradient: h.gradient,
+          daysLeft: diffDays,
+          targetDateStr: `${String(h.start.getDate()).padStart(2, "0")}/${String(h.start.getMonth() + 1).padStart(2, "0")}`,
+        };
+      }
+    }
+  }
+
+  return nearest;
+};

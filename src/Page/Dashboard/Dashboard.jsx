@@ -1,6 +1,7 @@
-import { useEffect, useReducer, useCallback, useState } from "react";
+import { useEffect, useReducer, useCallback, useState, useMemo } from "react";
 import { Select, Spin, Row, Col, message, Empty, InputNumber, Button } from "antd";
 import { ReloadOutlined, DashboardOutlined } from "@ant-design/icons";
+import { getHolidayCountdownInfo } from "../../utils/seasonalEvents.js";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { fetchDocumentStats } from "../../api/statsAPI"; // API cho DocumentStatsChart
 import { getAllUsers } from "../../api/auth";
@@ -53,6 +54,7 @@ const DocumentStatsChart = () => {
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(dayjs().format("HH:mm:ss DD/MM/YYYY"));
+  const holidayCountdown = useMemo(() => getHolidayCountdownInfo(new Date(), 30), [refreshKey]);
 
   // Lấy options lọc từ API
   useEffect(() => {
@@ -132,8 +134,29 @@ const DocumentStatsChart = () => {
             Tổng hợp dữ liệu công việc, chỉ số đánh giá KPI theo chuẩn Phụ lục 4 và thống kê luồng văn bản
           </p>
         </div>
-        <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
-          <span className="text-xs text-gray-400 hidden md:inline">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
+          {holidayCountdown && (
+            <div
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-white shadow-sm border border-amber-300/60"
+              style={{ background: holidayCountdown.gradient }}
+              title={`${holidayCountdown.name} (${holidayCountdown.targetDateStr})`}
+            >
+              <span className="text-base leading-none">{holidayCountdown.emoji}</span>
+              <div className="flex items-center gap-1.5 text-xs">
+                <span className="font-semibold text-amber-50">{holidayCountdown.name}</span>
+                {holidayCountdown.status === "ACTIVE" ? (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-bold text-[11px] animate-pulse">
+                    Đang diễn ra
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-bold text-[11px]">
+                    Còn {holidayCountdown.daysLeft} ngày
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+          <span className="text-xs text-gray-400 hidden lg:inline">
             Cập nhật: <b>{lastUpdated}</b>
           </span>
           <Button 
