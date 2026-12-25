@@ -16,6 +16,7 @@ import AppHeader from './Page/Navbar/Header';
 import ChatbotWidget from './components/ChatbotWidget/ChatbotWidget.jsx';
 import OnlineUsersWidget from './components/OnlineUsers/OnlineUsersWidget.jsx';
 import AutoLogoutHandler from './components/AutoLogoutHandler.jsx';
+import { TetFallingBlossoms } from './components/TetDecorations.jsx';
 
 // Lazy-load các trang theo route để tách chunk nhỏ hơn và giảm RAM khởi tạo trình duyệt
 const Dashboard = lazy(() => import('./Page/Dashboard/Dashboard'));
@@ -123,6 +124,7 @@ function App() {
                   <PrivateRoute>
                     <NotificationProvider>
                       <div className="flex flex-col h-screen">
+                        <TetFallingBlossoms />
                         <div className="print:hidden">
                           <AppHeader
                             onMenuClick={() => setMobileMenuOpen(true)}

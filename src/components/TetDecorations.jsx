@@ -1,4 +1,5 @@
 import PropTypes from "prop-types";
+import { useTheme } from "../context/ThemeContext.jsx";
 
 export const TET_PRESET_KEYS = [
   "tet_crimson_gold",
@@ -168,6 +169,93 @@ export const TetMembersBanner = ({ currentPreset, onApplyTetPreset }) => {
           )}
         </div>
       </div>
+    </div>
+  );
+};
+
+const FALLING_BLOSSOMS = [
+  { id: 1, left: "4%", size: 18, duration: "11s", delay: "-2s", sway: 28, type: "mai" },
+  { id: 2, left: "10%", size: 15, duration: "14s", delay: "-7s", sway: -24, type: "dao" },
+  { id: 3, left: "16%", size: 21, duration: "10s", delay: "-4s", sway: 32, type: "mai" },
+  { id: 4, left: "22%", size: 16, duration: "15s", delay: "-9s", sway: -26, type: "dao" },
+  { id: 5, left: "28%", size: 19, duration: "12s", delay: "-1s", sway: 22, type: "dao" },
+  { id: 6, left: "34%", size: 14, duration: "13s", delay: "-6s", sway: -30, type: "mai" },
+  { id: 7, left: "40%", size: 22, duration: "11.5s", delay: "-10s", sway: 26, type: "mai" },
+  { id: 8, left: "46%", size: 16, duration: "14.5s", delay: "-3s", sway: -22, type: "dao" },
+  { id: 9, left: "52%", size: 18, duration: "10.5s", delay: "-8s", sway: 30, type: "dao" },
+  { id: 10, left: "58%", size: 15, duration: "13.5s", delay: "-5s", sway: -28, type: "mai" },
+  { id: 11, left: "64%", size: 20, duration: "12s", delay: "-11s", sway: 24, type: "mai" },
+  { id: 12, left: "70%", size: 16, duration: "15.5s", delay: "-2.5s", sway: -26, type: "dao" },
+  { id: 13, left: "76%", size: 19, duration: "11s", delay: "-6.5s", sway: 32, type: "dao" },
+  { id: 14, left: "82%", size: 14, duration: "14s", delay: "-9.5s", sway: -20, type: "mai" },
+  { id: 15, left: "88%", size: 21, duration: "10.5s", delay: "-1.5s", sway: 26, type: "mai" },
+  { id: 16, left: "93%", size: 17, duration: "13s", delay: "-4.5s", sway: -24, type: "dao" },
+  { id: 17, left: "13%", size: 14, duration: "16s", delay: "-12s", sway: 20, type: "dao" },
+  { id: 18, left: "79%", size: 15, duration: "14.5s", delay: "-7.5s", sway: -22, type: "mai" },
+];
+
+export const TetFallingBlossoms = () => {
+  const { theme } = useTheme();
+  if (!isTetThemePreset(theme?.preset)) return null;
+
+  return (
+    <div
+      className="pointer-events-none fixed inset-0 z-[999] overflow-hidden select-none print:hidden tet-blossom-layer"
+      aria-hidden="true"
+    >
+      <style>{`
+        @keyframes tetBlossomFall {
+          0% {
+            transform: translate3d(0, -40px, 0) rotate(0deg);
+            opacity: 0;
+          }
+          8% {
+            opacity: 0.92;
+          }
+          50% {
+            transform: translate3d(var(--sway-x, 24px), 50vh, 0) rotate(180deg);
+            opacity: 0.88;
+          }
+          92% {
+            opacity: 0.85;
+          }
+          100% {
+            transform: translate3d(calc(var(--sway-x, 24px) * -0.5), 105vh, 0) rotate(360deg);
+            opacity: 0;
+          }
+        }
+        .tet-blossom-item {
+          position: absolute;
+          top: -36px;
+          will-change: transform, opacity;
+          animation-name: tetBlossomFall;
+          animation-timing-function: linear;
+          animation-iteration-count: infinite;
+          filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.14));
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .tet-blossom-layer {
+            display: none;
+          }
+        }
+      `}</style>
+      {FALLING_BLOSSOMS.map((item) => (
+        <div
+          key={item.id}
+          className="tet-blossom-item"
+          style={{
+            left: item.left,
+            animationDuration: item.duration,
+            animationDelay: item.delay,
+            "--sway-x": `${item.sway}px`,
+          }}
+        >
+          <BlossomSvg
+            size={item.size}
+            color={item.type === "mai" ? "#FACC15" : "#F9A8D4"}
+          />
+        </div>
+      ))}
     </div>
   );
 };
