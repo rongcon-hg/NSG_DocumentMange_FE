@@ -1057,9 +1057,17 @@ const SchedulePage = () => {
     useEffect(() => {
         if (userId) {
             loadTasks();
-            loadUsers();
         }
     }, [userId, taskScope, isManagerOrAdmin]);
+
+    useEffect(() => {
+        if (userId && users.length > 0 && !currentUser) {
+            const current = users.find(u => String(u._id) === String(userId));
+            if (current) {
+                setCurrentUser(current);
+            }
+        }
+    }, [userId, users, currentUser]);
 
     useEffect(() => {
         if (tab === 'create' || location.state?.fromDocument) {
