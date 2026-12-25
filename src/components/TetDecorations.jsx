@@ -290,10 +290,11 @@ const FALLING_BLOSSOMS = [
   { id: 18, left: "79%", size: 15, duration: "14.5s", delay: "-7.5s", sway: -22, type: "mai" },
 ];
 
-export const TetFallingBlossoms = () => {
+export const TetFallingBlossoms = ({ presetKeyOverride }) => {
   const { theme } = useTheme();
-  const decoType = getThemeDecorationType(theme?.preset);
-  if (!decoType || !isFestiveThemePreset(theme?.preset)) return null;
+  const activeKey = presetKeyOverride || theme?.preset;
+  const decoType = getThemeDecorationType(activeKey);
+  if (!decoType || !isFestiveThemePreset(activeKey)) return null;
 
   const renderParticle = (item) => {
     if (decoType === "christmas") {
@@ -380,6 +381,10 @@ export const TetFallingBlossoms = () => {
       ))}
     </div>
   );
+};
+
+TetFallingBlossoms.propTypes = {
+  presetKeyOverride: PropTypes.string,
 };
 
 TetMembersBanner.propTypes = {
