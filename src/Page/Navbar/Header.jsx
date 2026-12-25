@@ -46,13 +46,17 @@ const AppHeader = ({ onMenuClick }) => {
     markAllNotificationsAsRead
   } = useNotificationContext();
   const { config, getLogoUrl } = useSystemConfig();
-  const { theme } = useTheme();
+  const { theme, syncThemeFromUser } = useTheme();
   const [totalPendingReplies, setTotalPendingReplies] = useState(0);
   const [deadlineCounts, setDeadlineCounts] = useState({ soonCount: 0, dueTodayCount: 0, overdueCount: 0 });
   const [showPopover, setShowPopover] = useState(false);
 
   const isAdmin = userRole === "admin" || userRole === "manager";
   const isGvCv = userRole === "chuyenvien";
+
+  useEffect(() => {
+    syncThemeFromUser?.();
+  }, [syncThemeFromUser]);
 
   useEffect(() => {
     const storedUserName = Cookies.get("currentUser");

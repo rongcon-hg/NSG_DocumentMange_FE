@@ -194,18 +194,40 @@ const Member = () => {
         }
     };
 
-    // Hàm xử lý chọn Preset màu sắc
-    const handleSelectPreset = (presetKey) => {
+    // Hàm xử lý chọn Preset màu sắc (tự động lưu theo tài khoản người dùng)
+    const handleSelectPreset = async (presetKey) => {
         setCurrentPreset(presetKey);
         if (presetKey === "custom") {
             applyCustomTheme(customHeader, customSidebar);
-        } else {
-            applyPreset(presetKey);
-            const found = presets.find((p) => p.key === presetKey);
-            if (found) {
-                setCustomHeader(found.headerBg);
-                setCustomSidebar(found.sidebarBg);
+            return;
+        }
+        applyPreset(presetKey);
+        const found = presets.find((p) => p.key === presetKey);
+        if (found) {
+            setCustomHeader(found.headerBg);
+            setCustomSidebar(found.sidebarBg);
+        }
+
+        const userInfo = getUserInfoFromToken();
+        if (!userInfo?.userId) return;
+        try {
+            setThemeSaving(true);
+            const payload = {
+                preset: presetKey,
+                headerBg: found ? found.headerBg : DEFAULT_THEME.headerBg,
+                sidebarBg: found ? found.sidebarBg : DEFAULT_THEME.sidebarBg,
+            };
+            const res = await updateUserInfo(userInfo.userId, { themePreference: payload });
+            if (res?.success) {
+                message.success(`Đã áp dụng và lưu chủ đề "${found?.name || presetKey}"!`);
+            } else {
+                message.error(res?.message || "Không thể lưu chủ đề lên máy chủ");
             }
+        } catch (e) {
+            console.error("Lỗi tự động lưu theme:", e);
+            message.error("Lỗi khi lưu chủ đề giao diện");
+        } finally {
+            setThemeSaving(false);
         }
     };
 

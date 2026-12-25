@@ -174,12 +174,29 @@ export const DEFAULT_THEME = {
   popupBg: "linear-gradient(180deg, #0a2540 0%, #10335e 50%, #154275 100%)",
 };
 
+const getCurrentUserIdFromToken = () => {
+  try {
+    const token = Cookies.get("accessToken");
+    if (!token) return null;
+    const decoded = jwtDecode(token);
+    return decoded?.userId || decoded?.id || decoded?.sub || null;
+  } catch {
+    return null;
+  }
+};
+
+const getThemeStorageKey = (userId = null) => {
+  const uid = userId || getCurrentUserIdFromToken();
+  return uid ? `user_theme_preference_${uid}` : "user_theme_preference";
+};
+
 const ThemeContext = createContext({
   theme: DEFAULT_THEME,
   setThemeState: () => {},
   applyPreset: () => {},
   applyCustomTheme: () => {},
   resetToDefault: () => {},
+  syncThemeFromUser: async () => {},
   presets: THEME_PRESETS,
 });
 
@@ -201,7 +218,8 @@ const applyCssVariables = (theme) => {
 export const ThemeProvider = ({ children }) => {
   const [theme, setTheme] = useState(() => {
     try {
-      const saved = localStorage.getItem("user_theme_preference");
+      const storageKey = getThemeStorageKey();
+      const saved = localStorage.getItem(storageKey) || localStorage.getItem("user_theme_preference");
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && (parsed.headerBg || parsed.preset)) {
@@ -225,62 +243,66 @@ export const ThemeProvider = ({ children }) => {
   useEffect(() => {
     applyCssVariables(theme);
     try {
-      localStorage.setItem("user_theme_preference", JSON.stringify(theme));
+      localStorage.setItem(getThemeStorageKey(), JSON.stringify(theme));
     } catch (e) {
       console.error("Lỗi lưu theme vào localStorage:", e);
     }
   }, [theme]);
 
   // Đồng bộ theme từ thông tin User API khi đăng nhập / có token
-  useEffect(() => {
-    const syncThemeFromUser = async () => {
-      const token = Cookies.get("accessToken");
-      if (!token) return;
-      try {
-        const decoded = jwtDecode(token);
-        const userId = decoded?.userId || decoded?.id || decoded?.sub;
-        if (!userId) return;
+  const syncThemeFromUser = useCallback(async () => {
+    const userId = getCurrentUserIdFromToken();
+    if (!userId) return;
+    try {
+      const res = await getUserInfo(userId);
+      const userObj = res?.user || res?.data;
+      const userTheme = userObj?.themePreference;
+      if (userTheme && (userTheme.preset || userTheme.headerBg)) {
+        let resolvedHeader = userTheme.headerBg;
+        let resolvedSidebar = userTheme.sidebarBg;
+        let resolvedPopup = userTheme.sidebarBg;
 
-        const res = await getUserInfo(userId);
-        const userObj = res?.user || res?.data;
-        const userTheme = userObj?.themePreference;
-        if (userTheme && (userTheme.preset || userTheme.headerBg)) {
-          let resolvedHeader = userTheme.headerBg;
-          let resolvedSidebar = userTheme.sidebarBg;
-          let resolvedPopup = userTheme.sidebarBg;
-
-          if (userTheme.preset && userTheme.preset !== "custom") {
-            const matched = THEME_PRESETS.find((p) => p.key === userTheme.preset);
-            if (matched) {
-              resolvedHeader = matched.headerBg;
-              resolvedSidebar = matched.sidebarBg;
-              resolvedPopup = matched.popupBg;
-            }
+        if (userTheme.preset && userTheme.preset !== "custom") {
+          const matched = THEME_PRESETS.find((p) => p.key === userTheme.preset);
+          if (matched) {
+            resolvedHeader = matched.headerBg;
+            resolvedSidebar = matched.sidebarBg;
+            resolvedPopup = matched.popupBg;
           }
-
-          setTheme((prev) => {
-            if (
-              prev.preset === userTheme.preset &&
-              prev.headerBg === resolvedHeader &&
-              prev.sidebarBg === resolvedSidebar
-            ) {
-              return prev;
-            }
-            return {
-              preset: userTheme.preset || "blue_ocean",
-              headerBg: resolvedHeader || DEFAULT_THEME.headerBg,
-              sidebarBg: resolvedSidebar || DEFAULT_THEME.sidebarBg,
-              popupBg: resolvedPopup || DEFAULT_THEME.popupBg,
-            };
-          });
         }
-      } catch (err) {
-        console.error("Lỗi đồng bộ theme từ API:", err);
-      }
-    };
 
-    syncThemeFromUser();
+        const nextTheme = {
+          preset: userTheme.preset || "blue_ocean",
+          headerBg: resolvedHeader || DEFAULT_THEME.headerBg,
+          sidebarBg: resolvedSidebar || DEFAULT_THEME.sidebarBg,
+          popupBg: resolvedPopup || DEFAULT_THEME.popupBg,
+        };
+
+        try {
+          localStorage.setItem(getThemeStorageKey(userId), JSON.stringify(nextTheme));
+        } catch {
+          // ignore storage quota errors
+        }
+
+        setTheme((prev) => {
+          if (
+            prev.preset === nextTheme.preset &&
+            prev.headerBg === nextTheme.headerBg &&
+            prev.sidebarBg === nextTheme.sidebarBg
+          ) {
+            return prev;
+          }
+          return nextTheme;
+        });
+      }
+    } catch (err) {
+      console.error("Lỗi đồng bộ theme từ API:", err);
+    }
   }, []);
+
+  useEffect(() => {
+    syncThemeFromUser();
+  }, [syncThemeFromUser]);
 
   const applyPreset = useCallback((presetKey) => {
     const found = THEME_PRESETS.find((p) => p.key === presetKey);
@@ -321,6 +343,7 @@ export const ThemeProvider = ({ children }) => {
         applyPreset,
         applyCustomTheme,
         resetToDefault,
+        syncThemeFromUser,
         presets: THEME_PRESETS,
       }}
     >
