@@ -127,7 +127,9 @@ const LeaveManagementPage = () => {
   const loadDepartments = useCallback(async () => {
     try {
       const res = await getAllDepartments();
-      const list = Array.isArray(res) ? res : res?.data || res?.departments || [];
+      const list = Array.isArray(res)
+        ? res
+        : res?.AllDepartment || res?.data || res?.departments || [];
       setDepartments(list);
     } catch (error) {
       console.error("Failed to fetch departments:", error);
@@ -257,8 +259,12 @@ const LeaveManagementPage = () => {
   }, [summaryRows]);
 
   useEffect(() => {
-    setExpandedDeptKeys(groupedDepartments.map((g) => g.key));
-  }, [groupedDepartments]);
+    if (departmentFilter || searchText.trim()) {
+      setExpandedDeptKeys(groupedDepartments.map((g) => g.key));
+    } else {
+      setExpandedDeptKeys([]);
+    }
+  }, [groupedDepartments, departmentFilter, searchText]);
 
   const projectedRemaining = useMemo(() => {
     if (!selectedStaffSummary) return null;
@@ -968,7 +974,13 @@ const LeaveManagementPage = () => {
                           columns={summaryColumns}
                           dataSource={group.rows}
                           scroll={{ x: 1350 }}
-                          pagination={false}
+                          pagination={{
+                            pageSize: 10,
+                            showSizeChanger: true,
+                            pageSizeOptions: ["10", "20", "50"],
+                            hideOnSinglePage: true,
+                            showTotal: (t) => `Tổng ${t} nhân sự`,
+                          }}
                           size="small"
                         />
                       ),
@@ -981,7 +993,12 @@ const LeaveManagementPage = () => {
                     columns={summaryColumns}
                     dataSource={summaryRows}
                     scroll={{ x: 1350 }}
-                    pagination={{ pageSize: 15, showSizeChanger: true, showTotal: (t) => `Tổng ${t} nhân sự` }}
+                    pagination={{
+                      pageSize: 15,
+                      showSizeChanger: true,
+                      pageSizeOptions: ["10", "15", "30", "50", "100"],
+                      showTotal: (t) => `Tổng ${t} nhân sự`,
+                    }}
                   />
                 ),
             },
