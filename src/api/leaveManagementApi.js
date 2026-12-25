@@ -58,3 +58,11 @@ export const exportLeaveExcel = async (params = {}) => {
   });
   return response.data;
 };
+
+export const fetchLeaveAttachmentBlob = async (id, download = false) => {
+  const response = await axiosInstance.get(`/api/leave-management/requests/${id}/attachment`, {
+    params: download ? { download: "1" } : {},
+    responseType: "blob",
+  });
+  return response;
+};

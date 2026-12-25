@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Button,
@@ -33,7 +33,7 @@ import {
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
-  FileTextOutlined,
+  EyeOutlined,
   InfoCircleOutlined,
   PlusOutlined,
   RobotOutlined,
@@ -48,6 +48,7 @@ import {
   createLeaveRequest,
   deleteLeaveRequest,
   exportLeaveExcel,
+  fetchLeaveAttachmentBlob,
   getLeaveRequests,
   getLeaveSummary,
   parseLeaveFormWithAI,
@@ -76,6 +77,15 @@ const STATUS_OPTIONS = [
 const LEAVE_TYPE_MAP = Object.fromEntries(LEAVE_TYPE_OPTIONS.map((item) => [item.value, item]));
 const STATUS_MAP = Object.fromEntries(STATUS_OPTIONS.map((item) => [item.value, item]));
 
+const normalizeViText = (str) =>
+  String(str || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase()
+    .trim();
+
 const LeaveManagementPage = () => {
   const currentYear = dayjs().year();
   const [year, setYear] = useState(currentYear);
@@ -92,6 +102,7 @@ const LeaveManagementPage = () => {
   const [requestRows, setRequestRows] = useState([]);
   const [canManage, setCanManage] = useState(false);
   const [canViewAll, setCanViewAll] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [isDeptLeader, setIsDeptLeader] = useState(false);
   const [currentUserId, setCurrentUserId] = useState("");
   const [loadingSummary, setLoadingSummary] = useState(false);
@@ -112,6 +123,8 @@ const LeaveManagementPage = () => {
   const [selectedFile, setSelectedFile] = useState(null);
   const [aiResult, setAiResult] = useState(null);
   const [requestForm] = Form.useForm();
+  const summaryReqIdRef = useRef(0);
+  const requestsReqIdRef = useRef(0);
 
   const watchedUserId = Form.useWatch("userId", requestForm);
   const watchedLeaveDays = Form.useWatch("leaveDays", requestForm);
@@ -140,13 +153,14 @@ const LeaveManagementPage = () => {
   }, []);
 
   const loadSummary = useCallback(async () => {
+    const reqId = ++summaryReqIdRef.current;
     setLoadingSummary(true);
     try {
       const res = await getLeaveSummary({
         year,
         department: departmentFilter || undefined,
-        search: searchText.trim() || undefined,
       });
+      if (reqId !== summaryReqIdRef.current) return;
       const normalized = (res?.data || []).map((item) => {
         const u = item.user || {};
         const workStart = item.workStartDate ? dayjs(item.workStartDate) : null;
@@ -169,16 +183,22 @@ const LeaveManagementPage = () => {
       setSummaryRows(normalized);
       setCanManage(Boolean(res?.canManage));
       setCanViewAll(Boolean(res?.canViewAll));
+      setIsAdmin(Boolean(res?.isAdmin));
       setIsDeptLeader(Boolean(res?.isDeptLeader));
       if (res?.currentUserId) setCurrentUserId(res.currentUserId);
     } catch (error) {
-      message.error(error?.response?.data?.message || "Không thể tải tổng hợp quỹ phép năm");
+      if (reqId === summaryReqIdRef.current) {
+        message.error(error?.response?.data?.message || "Không thể tải tổng hợp quỹ phép năm");
+      }
     } finally {
-      setLoadingSummary(false);
+      if (reqId === summaryReqIdRef.current) {
+        setLoadingSummary(false);
+      }
     }
-  }, [year, departmentFilter, searchText]);
+  }, [year, departmentFilter]);
 
   const loadRequests = useCallback(async () => {
+    const reqId = ++requestsReqIdRef.current;
     setLoadingRequests(true);
     try {
       const res = await getLeaveRequests({
@@ -186,11 +206,14 @@ const LeaveManagementPage = () => {
         department: departmentFilter || undefined,
         leaveType: leaveTypeFilter || undefined,
         status: statusFilter || undefined,
-        search: searchText.trim() || undefined,
       });
+      if (reqId !== requestsReqIdRef.current) return;
       setRequestRows(res?.data || []);
       if (typeof res?.canManage === "boolean") {
         setCanManage(res.canManage);
+      }
+      if (typeof res?.isAdmin === "boolean") {
+        setIsAdmin(res.isAdmin);
       }
       if (typeof res?.isDeptLeader === "boolean") {
         setIsDeptLeader(res.isDeptLeader);
@@ -199,11 +222,15 @@ const LeaveManagementPage = () => {
         setCurrentUserId(res.currentUserId);
       }
     } catch (error) {
-      message.error(error?.response?.data?.message || "Không thể tải danh sách đơn nghỉ phép");
+      if (reqId === requestsReqIdRef.current) {
+        message.error(error?.response?.data?.message || "Không thể tải danh sách đơn nghỉ phép");
+      }
     } finally {
-      setLoadingRequests(false);
+      if (reqId === requestsReqIdRef.current) {
+        setLoadingRequests(false);
+      }
     }
-  }, [year, departmentFilter, leaveTypeFilter, statusFilter, searchText]);
+  }, [year, departmentFilter, leaveTypeFilter, statusFilter]);
 
   useEffect(() => {
     loadDepartments();
@@ -217,18 +244,40 @@ const LeaveManagementPage = () => {
     loadRequests();
   }, [loadRequests]);
 
+  const normalizedSearch = useMemo(() => normalizeViText(searchText), [searchText]);
+
+  const filteredSummaryRows = useMemo(() => {
+    if (!normalizedSearch) return summaryRows;
+    return summaryRows.filter((item) => {
+      const hay = normalizeViText(
+        `${item.name} ${item.email} ${item.departmentName} ${item.position}`
+      );
+      return hay.includes(normalizedSearch);
+    });
+  }, [summaryRows, normalizedSearch]);
+
+  const filteredRequestRows = useMemo(() => {
+    if (!normalizedSearch) return requestRows;
+    return requestRows.filter((item) => {
+      const hay = normalizeViText(
+        `${item.userName} ${item.user?.email || ""} ${item.departmentName} ${item.reason} ${item.handoverNote}`
+      );
+      return hay.includes(normalizedSearch);
+    });
+  }, [requestRows, normalizedSearch]);
+
   const kpiStats = useMemo(() => {
-    const totalStaff = summaryRows.length;
-    const totalEntitled = summaryRows.reduce((sum, item) => sum + Number(item.totalEntitledDays || 0), 0);
-    const totalUsed = summaryRows.reduce((sum, item) => sum + Number(item.usedAnnualDays || 0), 0);
-    const totalRemaining = summaryRows.reduce((sum, item) => sum + Number(item.remainingDays || 0), 0);
+    const totalStaff = filteredSummaryRows.length;
+    const totalEntitled = filteredSummaryRows.reduce((sum, item) => sum + Number(item.totalEntitledDays || 0), 0);
+    const totalUsed = filteredSummaryRows.reduce((sum, item) => sum + Number(item.usedAnnualDays || 0), 0);
+    const totalRemaining = filteredSummaryRows.reduce((sum, item) => sum + Number(item.remainingDays || 0), 0);
     return {
       totalStaff,
       totalEntitled: Number(totalEntitled.toFixed(1)),
       totalUsed: Number(totalUsed.toFixed(1)),
       totalRemaining: Number(totalRemaining.toFixed(1)),
     };
-  }, [summaryRows]);
+  }, [filteredSummaryRows]);
 
   const selectedStaffSummary = useMemo(
     () => summaryRows.find((item) => item.userId === watchedUserId) || null,
@@ -237,7 +286,7 @@ const LeaveManagementPage = () => {
 
   const groupedDepartments = useMemo(() => {
     const groups = new Map();
-    summaryRows.forEach((row) => {
+    filteredSummaryRows.forEach((row) => {
       const deptName = row.departmentName || "Chưa phân bổ";
       if (!groups.has(deptName)) {
         groups.set(deptName, {
@@ -268,15 +317,15 @@ const LeaveManagementPage = () => {
         if (b.departmentName === "Chưa phân bổ") return -1;
         return a.departmentName.localeCompare(b.departmentName, "vi");
       });
-  }, [summaryRows]);
+  }, [filteredSummaryRows]);
 
   useEffect(() => {
-    if (departmentFilter || searchText.trim() || summaryRows.length <= 15) {
+    if (departmentFilter || normalizedSearch || filteredSummaryRows.length <= 15) {
       setExpandedDeptKeys(groupedDepartments.map((g) => g.key));
     } else {
       setExpandedDeptKeys([]);
     }
-  }, [groupedDepartments, departmentFilter, searchText, summaryRows.length]);
+  }, [groupedDepartments, departmentFilter, normalizedSearch, filteredSummaryRows.length]);
 
   const projectedRemaining = useMemo(() => {
     if (!selectedStaffSummary) return null;
@@ -522,6 +571,35 @@ const LeaveManagementPage = () => {
     requestForm.setFieldValue("deductAnnualLeave", value === "ANNUAL_LEAVE");
   };
 
+  const handleAttachmentAction = async (record, download = false) => {
+    const att = record.attachment || {};
+    const directUrl = att.fileUrl || att.webViewLink;
+    try {
+      const response = await fetchLeaveAttachmentBlob(record._id, download);
+      const mime = att.mimeType || response.headers?.["content-type"] || "application/octet-stream";
+      const blob = new Blob([response.data], { type: mime });
+      const blobUrl = window.URL.createObjectURL(blob);
+      if (download) {
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.setAttribute("download", att.fileName || "don_nghi_phep");
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
+      } else {
+        window.open(blobUrl, "_blank", "noopener,noreferrer");
+        setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60000);
+      }
+    } catch (error) {
+      if (!download && directUrl) {
+        window.open(directUrl, "_blank", "noopener,noreferrer");
+        return;
+      }
+      message.error(error?.response?.data?.message || "Không thể mở tệp đính kèm");
+    }
+  };
+
   const summaryColumns = [
     {
       title: "Họ và tên",
@@ -711,7 +789,12 @@ const LeaveManagementPage = () => {
           )}
           {record.aiExtracted?.used && (
             <Tag icon={<RobotOutlined />} color="purple">
-              AI trích xuất ({record.aiExtracted.confidence || 0}%)
+              AI trích xuất (
+              {typeof record.aiExtracted.confidence === "number" ||
+              /^\d+(\.\d+)?$/.test(String(record.aiExtracted.confidence || ""))
+                ? `${record.aiExtracted.confidence}%`
+                : record.aiExtracted.confidence || "AI"}
+              )
             </Tag>
           )}
         </div>
@@ -731,25 +814,45 @@ const LeaveManagementPage = () => {
     {
       title: "Đơn đính kèm",
       key: "attachment",
-      width: 130,
+      width: 170,
       align: "center",
-      render: (_, record) =>
-        record.attachment?.webViewLink ? (
-          <Button
-            size="small"
-            type="link"
-            icon={<FileTextOutlined />}
-            href={record.attachment.webViewLink}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Xem đơn
-          </Button>
-        ) : (
-          <Text type="secondary" className="text-xs">
-            Không có
-          </Text>
-        ),
+      render: (_, record) => {
+        const att = record.attachment || {};
+        const hasAttachment = Boolean(
+          att.fileUrl || att.webViewLink || att.fileId || att.localPath || att.fileName
+        );
+        if (!hasAttachment) {
+          return (
+            <Text type="secondary" className="text-xs">
+              Không có
+            </Text>
+          );
+        }
+        return (
+          <Space size="small">
+            <Tooltip title={att.fileName ? `Xem: ${att.fileName}` : "Xem tệp đính kèm"}>
+              <Button
+                size="small"
+                icon={<EyeOutlined />}
+                onClick={() => handleAttachmentAction(record, false)}
+              >
+                Xem
+              </Button>
+            </Tooltip>
+            <Tooltip title="Tải xuống tệp đính kèm">
+              <Button
+                size="small"
+                type="primary"
+                ghost
+                icon={<DownloadOutlined />}
+                onClick={() => handleAttachmentAction(record, true)}
+              >
+                Tải
+              </Button>
+            </Tooltip>
+          </Space>
+        );
+      },
     },
     {
       title: "Thao tác",
@@ -759,21 +862,33 @@ const LeaveManagementPage = () => {
       render: (_, record) => {
         const reqUserId = record.user?._id || record.user;
         const canEditReq = canManage || isDeptLeader || reqUserId === currentUserId;
-        if (!canEditReq) return null;
+        const canDeleteReq =
+          isAdmin || (record.status !== "APPROVED" && canEditReq);
+        if (!canEditReq && !canDeleteReq) return null;
         return (
           <Space size="small">
-            <Tooltip title="Sửa đơn nghỉ phép">
-              <Button size="small" icon={<EditOutlined />} onClick={() => openEditRequestModal(record)} />
-            </Tooltip>
-            <Popconfirm
-              title="Xóa đơn nghỉ phép này?"
-              description="Nếu đơn đã trừ phép năm, hệ thống sẽ tự động hoàn lại ngày phép."
-              okText="Xóa"
-              cancelText="Hủy"
-              onConfirm={() => handleDeleteRequest(record._id)}
-            >
-              <Button size="small" danger icon={<DeleteOutlined />} />
-            </Popconfirm>
+            {canEditReq && (
+              <Tooltip title="Sửa đơn nghỉ phép">
+                <Button size="small" icon={<EditOutlined />} onClick={() => openEditRequestModal(record)} />
+              </Tooltip>
+            )}
+            {canDeleteReq ? (
+              <Popconfirm
+                title="Xóa đơn nghỉ phép này?"
+                description="Nếu đơn đã trừ phép năm, hệ thống sẽ tự động hoàn lại ngày phép."
+                okText="Xóa"
+                cancelText="Hủy"
+                onConfirm={() => handleDeleteRequest(record._id)}
+              >
+                <Button size="small" danger icon={<DeleteOutlined />} />
+              </Popconfirm>
+            ) : (
+              record.status === "APPROVED" && (
+                <Tooltip title="Đơn đã duyệt không được phép xóa (chỉ Admin có quyền xóa)">
+                  <Button size="small" danger disabled icon={<DeleteOutlined />} />
+                </Tooltip>
+              )
+            )}
           </Space>
         );
       },
@@ -900,10 +1015,10 @@ const LeaveManagementPage = () => {
           <Input
             allowClear
             prefix={<SearchOutlined className="text-slate-400" />}
-            placeholder="Tìm theo họ tên, email, lý do..."
+            placeholder="Tìm nhanh theo họ tên, email, đơn vị, lý do..."
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
-            style={{ width: 260 }}
+            style={{ width: 290 }}
           />
           {activeTab === "requests" && (
             <>
@@ -962,7 +1077,7 @@ const LeaveManagementPage = () => {
           items={[
             {
               key: "summary",
-              label: `Quỹ phép năm nhân sự (${summaryRows.length})`,
+              label: `Quỹ phép năm nhân sự (${filteredSummaryRows.length})`,
               children:
                 viewMode === "grouped" ? (
                   <Collapse
@@ -1009,7 +1124,7 @@ const LeaveManagementPage = () => {
                     rowKey="userId"
                     loading={loadingSummary}
                     columns={summaryColumns}
-                    dataSource={summaryRows}
+                    dataSource={filteredSummaryRows}
                     scroll={{ x: 1350 }}
                     pagination={{
                       pageSize: 15,
@@ -1022,13 +1137,13 @@ const LeaveManagementPage = () => {
             },
             {
               key: "requests",
-              label: `Danh sách đơn nghỉ phép (${requestRows.length})`,
+              label: `Danh sách đơn nghỉ phép (${filteredRequestRows.length})`,
               children: (
                 <Table
                   rowKey="_id"
                   loading={loadingRequests}
                   columns={requestColumns}
-                  dataSource={requestRows}
+                  dataSource={filteredRequestRows}
                   scroll={{ x: 1180 }}
                   pagination={{ pageSize: 15, showSizeChanger: true, showTotal: (t) => `Tổng ${t} đơn` }}
                 />
