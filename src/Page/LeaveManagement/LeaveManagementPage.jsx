@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Col,
+  Collapse,
   DatePicker,
   Divider,
   Form,
@@ -12,6 +13,7 @@ import {
   Modal,
   Popconfirm,
   Row,
+  Segmented,
   Select,
   Space,
   Statistic,
@@ -82,6 +84,8 @@ const LeaveManagementPage = () => {
   const [leaveTypeFilter, setLeaveTypeFilter] = useState(undefined);
   const [statusFilter, setStatusFilter] = useState(undefined);
   const [activeTab, setActiveTab] = useState("summary");
+  const [viewMode, setViewMode] = useState("grouped");
+  const [expandedDeptKeys, setExpandedDeptKeys] = useState([]);
 
   const [departments, setDepartments] = useState([]);
   const [summaryRows, setSummaryRows] = useState([]);
@@ -138,7 +142,26 @@ const LeaveManagementPage = () => {
         department: departmentFilter || undefined,
         search: searchText.trim() || undefined,
       });
-      setSummaryRows(res?.data || []);
+      const normalized = (res?.data || []).map((item) => {
+        const u = item.user || {};
+        const workStart = item.workStartDate ? dayjs(item.workStartDate) : null;
+        const seniorityYears =
+          workStart && workStart.isValid() && year >= workStart.year()
+            ? Math.max(0, dayjs(`${year}-12-31`).diff(workStart, "year"))
+            : 0;
+        return {
+          ...item,
+          userId: u._id || item.userId,
+          name: u.name || item.name || "",
+          email: u.email || item.email || "",
+          departmentId: u.departmentId || item.departmentId || null,
+          departmentName: u.departmentName || item.departmentName || "Chưa phân bổ",
+          position: u.positionName || item.position || "Nhân sự",
+          seniorityYears,
+          otherLeaveDays: item.usedOtherDays ?? item.otherLeaveDays ?? 0,
+        };
+      });
+      setSummaryRows(normalized);
       setCanManage(Boolean(res?.canManage));
     } catch (error) {
       message.error(error?.response?.data?.message || "Không thể tải tổng hợp quỹ phép năm");
@@ -198,12 +221,52 @@ const LeaveManagementPage = () => {
     [summaryRows, watchedUserId]
   );
 
+  const groupedDepartments = useMemo(() => {
+    const groups = new Map();
+    summaryRows.forEach((row) => {
+      const deptName = row.departmentName || "Chưa phân bổ";
+      if (!groups.has(deptName)) {
+        groups.set(deptName, {
+          key: deptName,
+          departmentName: deptName,
+          rows: [],
+          totalEntitled: 0,
+          totalUsed: 0,
+          totalRemaining: 0,
+        });
+      }
+      const g = groups.get(deptName);
+      g.rows.push(row);
+      g.totalEntitled += Number(row.totalEntitledDays || 0);
+      g.totalUsed += Number(row.usedAnnualDays || 0);
+      g.totalRemaining += Number(row.remainingDays || 0);
+    });
+
+    return Array.from(groups.values())
+      .map((g) => ({
+        ...g,
+        totalEntitled: Number(g.totalEntitled.toFixed(1)),
+        totalUsed: Number(g.totalUsed.toFixed(1)),
+        totalRemaining: Number(g.totalRemaining.toFixed(1)),
+      }))
+      .sort((a, b) => {
+        if (a.departmentName === "Chưa phân bổ") return 1;
+        if (b.departmentName === "Chưa phân bổ") return -1;
+        return a.departmentName.localeCompare(b.departmentName, "vi");
+      });
+  }, [summaryRows]);
+
+  useEffect(() => {
+    setExpandedDeptKeys(groupedDepartments.map((g) => g.key));
+  }, [groupedDepartments]);
+
   const projectedRemaining = useMemo(() => {
     if (!selectedStaffSummary) return null;
     const baseRemaining = Number(selectedStaffSummary.remainingDays || 0);
+    const editingUserId = editingRequest?.user?._id || editingRequest?.user;
     const wasOldDeducted =
       editingRequest &&
-      editingRequest.user === watchedUserId &&
+      editingUserId === watchedUserId &&
       editingRequest.status === "APPROVED" &&
       editingRequest.deductAnnualLeave !== false;
     const restored = wasOldDeducted ? Number(editingRequest.leaveDays || 0) : 0;
@@ -320,7 +383,7 @@ const LeaveManagementPage = () => {
         : null
     );
     requestForm.setFieldsValue({
-      userId: record.user,
+      userId: record.user?._id || record.user,
       leaveType: record.leaveType || "ANNUAL_LEAVE",
       dateRange: [dayjs(record.startDate), dayjs(record.endDate)],
       leaveDays: record.leaveDays,
@@ -843,20 +906,84 @@ const LeaveManagementPage = () => {
         <Tabs
           activeKey={activeTab}
           onChange={setActiveTab}
+          tabBarExtraContent={
+            activeTab === "summary" ? (
+              <Space size="small">
+                <Segmented
+                  size="small"
+                  value={viewMode}
+                  onChange={setViewMode}
+                  options={[
+                    { label: "Nhóm theo đơn vị", value: "grouped" },
+                    { label: "Danh sách phẳng", value: "flat" },
+                  ]}
+                />
+                {viewMode === "grouped" && groupedDepartments.length > 0 && (
+                  <Button
+                    size="small"
+                    onClick={() =>
+                      setExpandedDeptKeys(
+                        expandedDeptKeys.length === groupedDepartments.length
+                          ? []
+                          : groupedDepartments.map((g) => g.key)
+                      )
+                    }
+                  >
+                    {expandedDeptKeys.length === groupedDepartments.length ? "Thu gọn" : "Mở tất cả"}
+                  </Button>
+                )}
+              </Space>
+            ) : null
+          }
           items={[
             {
               key: "summary",
               label: `Quỹ phép năm nhân sự (${summaryRows.length})`,
-              children: (
-                <Table
-                  rowKey="userId"
-                  loading={loadingSummary}
-                  columns={summaryColumns}
-                  dataSource={summaryRows}
-                  scroll={{ x: 1350 }}
-                  pagination={{ pageSize: 15, showSizeChanger: true, showTotal: (t) => `Tổng ${t} nhân sự` }}
-                />
-              ),
+              children:
+                viewMode === "grouped" ? (
+                  <Collapse
+                    activeKey={expandedDeptKeys}
+                    onChange={(keys) => setExpandedDeptKeys(Array.isArray(keys) ? keys : [keys])}
+                    items={groupedDepartments.map((group) => ({
+                      key: group.key,
+                      label: (
+                        <div className="flex flex-wrap items-center justify-between gap-2 pr-2">
+                          <Space>
+                            <Text strong className="text-slate-800">
+                              {group.departmentName}
+                            </Text>
+                            <Tag color="blue">{group.rows.length} nhân sự</Tag>
+                          </Space>
+                          <Space size="small" wrap>
+                            <Tag color="geekblue">Được hưởng: {group.totalEntitled} ngày</Tag>
+                            <Tag color="gold">Đã nghỉ: {group.totalUsed} ngày</Tag>
+                            <Tag color="green">Còn lại: {group.totalRemaining} ngày</Tag>
+                          </Space>
+                        </div>
+                      ),
+                      children: (
+                        <Table
+                          rowKey="userId"
+                          loading={loadingSummary}
+                          columns={summaryColumns}
+                          dataSource={group.rows}
+                          scroll={{ x: 1350 }}
+                          pagination={false}
+                          size="small"
+                        />
+                      ),
+                    }))}
+                  />
+                ) : (
+                  <Table
+                    rowKey="userId"
+                    loading={loadingSummary}
+                    columns={summaryColumns}
+                    dataSource={summaryRows}
+                    scroll={{ x: 1350 }}
+                    pagination={{ pageSize: 15, showSizeChanger: true, showTotal: (t) => `Tổng ${t} nhân sự` }}
+                  />
+                ),
             },
             {
               key: "requests",
