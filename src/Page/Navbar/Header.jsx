@@ -8,7 +8,7 @@ import { useNotificationContext } from "../../context/NotificationContext.jsx";
 import { useSystemConfig } from "../../context/SystemConfigContext.jsx";
 import { useTheme } from "../../context/ThemeContext.jsx";
 import { TetHeaderOverlay } from "../../components/TetDecorations.jsx";
-import { isTetThemePreset } from "../../utils/seasonalEvents.js";
+import { isFestiveThemePreset } from "../../utils/seasonalEvents.js";
 import { getPendingRepliesForRecipient } from "../../api/repliedDocApi.js";
 import { getDeadlineStatusCounts } from "../../api/documentApi.js";
 import { clearAuthSession } from "../../utils/authUtils.js";
@@ -274,7 +274,7 @@ const AppHeader = ({ onMenuClick }) => {
         background: theme?.headerBg || "var(--app-header-bg, linear-gradient(90deg, #0a2540 0%, #0d3868 50%, #154c8a 100%))",
       }}
     >
-      {isTetThemePreset(theme?.preset) && <TetHeaderOverlay />}
+      {isFestiveThemePreset(theme?.preset) && <TetHeaderOverlay presetKey={theme?.preset} />}
       {/* Left side - Menu button and Logo */}
       <div className="flex items-center space-x-3">
         {/* Mobile menu button */}

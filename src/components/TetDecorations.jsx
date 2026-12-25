@@ -1,6 +1,11 @@
 import PropTypes from "prop-types";
 import { useTheme } from "../context/ThemeContext.jsx";
-import { getCurrentSeasonalEvent, isTetThemePreset } from "../utils/seasonalEvents.js";
+import {
+  getCurrentSeasonalEvent,
+  getThemeDecorationType,
+  isFestiveThemePreset,
+  isTetThemePreset,
+} from "../utils/seasonalEvents.js";
 
 const LanternSvg = ({ size = 26, className = "" }) => (
   <svg
@@ -68,44 +73,136 @@ BlossomSvg.propTypes = {
   className: PropTypes.string,
 };
 
-export const TetHeaderOverlay = () => (
-  <div
-    className="pointer-events-none absolute inset-0 overflow-hidden select-none z-0"
-    aria-hidden="true"
-  >
-    <div
-      className="absolute bottom-0 left-0 right-0 h-[2px]"
-      style={{ background: "linear-gradient(90deg, transparent, #fbbf24, #fde68a, #fbbf24, transparent)" }}
+const SnowflakeSvg = ({ size = 18, className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M12 2V22M2 12H22M4.93 4.93L19.07 19.07M19.07 4.93L4.93 19.07"
+      stroke="#E0F2FE"
+      strokeWidth="1.8"
+      strokeLinecap="round"
     />
-    <div className="hidden md:flex items-start gap-2 absolute top-0 left-[26%] opacity-90">
-      <LanternSvg size={22} />
-      <BlossomSvg size={18} color="#FDE047" className="mt-2" />
-    </div>
-    <div className="hidden lg:flex items-start gap-2 absolute top-0 right-[24%] opacity-90">
-      <BlossomSvg size={16} color="#FBCFE8" className="mt-3" />
-      <LanternSvg size={22} />
-    </div>
-    <BlossomSvg size={14} color="#FDE047" className="hidden sm:block absolute top-2 left-[48%] opacity-70" />
-    <BlossomSvg size={14} color="#FDE047" className="hidden sm:block absolute bottom-2 right-[38%] opacity-70" />
-  </div>
+    <circle cx="12" cy="12" r="2.2" fill="#FFFFFF" />
+  </svg>
 );
 
-export const TetSidebarOverlay = () => (
-  <div
-    className="pointer-events-none absolute inset-0 overflow-hidden select-none z-0"
-    aria-hidden="true"
-  >
-    <div className="absolute top-12 right-2 opacity-60">
-      <LanternSvg size={20} />
-    </div>
-    <div className="absolute bottom-24 left-3 opacity-45">
-      <BlossomSvg size={26} color="#FDE047" />
-    </div>
-    <div className="absolute bottom-14 right-4 opacity-40">
-      <BlossomSvg size={20} color="#FBCFE8" />
-    </div>
-  </div>
+SnowflakeSvg.propTypes = { size: PropTypes.number, className: PropTypes.string };
+
+const StarSparkleSvg = ({ size = 18, color = "#FDE047", className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M12 2L14.3 9.2L22 12L14.3 14.8L12 22L9.7 14.8L2 12L9.7 9.2L12 2Z"
+      fill={color}
+      fillOpacity="0.92"
+    />
+  </svg>
 );
+
+StarSparkleSvg.propTypes = { size: PropTypes.number, color: PropTypes.string, className: PropTypes.string };
+
+export const TetHeaderOverlay = ({ presetKey }) => {
+  const { theme } = useTheme();
+  const decoType = getThemeDecorationType(presetKey || theme?.preset);
+  if (!decoType) return null;
+
+  const borderGradient =
+    decoType === "christmas"
+      ? "linear-gradient(90deg, transparent, #86efac, #fde68a, #fca5a5, transparent)"
+      : decoType === "floral"
+      ? "linear-gradient(90deg, transparent, #fbcfe8, #fde68a, #fbcfe8, transparent)"
+      : "linear-gradient(90deg, transparent, #fbbf24, #fde68a, #fbbf24, transparent)";
+
+  return (
+    <div
+      className="pointer-events-none absolute inset-0 overflow-hidden select-none z-0"
+      aria-hidden="true"
+    >
+      <div className="absolute bottom-0 left-0 right-0 h-[2px]" style={{ background: borderGradient }} />
+      {decoType === "tet" && (
+        <>
+          <div className="hidden md:flex items-start gap-2 absolute top-0 left-[26%] opacity-90">
+            <LanternSvg size={22} />
+            <BlossomSvg size={18} color="#FDE047" className="mt-2" />
+          </div>
+          <div className="hidden lg:flex items-start gap-2 absolute top-0 right-[24%] opacity-90">
+            <BlossomSvg size={16} color="#FBCFE8" className="mt-3" />
+            <LanternSvg size={22} />
+          </div>
+        </>
+      )}
+      {decoType === "christmas" && (
+        <>
+          <div className="hidden md:flex items-center gap-3 absolute top-2 left-[28%] opacity-85">
+            <SnowflakeSvg size={18} />
+            <StarSparkleSvg size={16} color="#FDE047" />
+          </div>
+          <div className="hidden lg:flex items-center gap-3 absolute top-2 right-[25%] opacity-85">
+            <StarSparkleSvg size={15} color="#FCA5A5" />
+            <SnowflakeSvg size={20} />
+          </div>
+        </>
+      )}
+      {decoType === "floral" && (
+        <>
+          <BlossomSvg size={18} color="#FBCFE8" className="hidden md:block absolute top-2 left-[28%] opacity-85" />
+          <BlossomSvg size={16} color="#F9A8D4" className="hidden lg:block absolute bottom-2 right-[26%] opacity-85" />
+        </>
+      )}
+      {(decoType === "new_year" || decoType === "national" || decoType === "teachers") && (
+        <>
+          <StarSparkleSvg size={18} color="#FDE047" className="hidden md:block absolute top-2 left-[28%] opacity-85" />
+          <StarSparkleSvg size={15} color="#FBBF24" className="hidden lg:block absolute bottom-2 right-[26%] opacity-85" />
+        </>
+      )}
+    </div>
+  );
+};
+
+TetHeaderOverlay.propTypes = { presetKey: PropTypes.string };
+
+export const TetSidebarOverlay = ({ presetKey }) => {
+  const { theme } = useTheme();
+  const decoType = getThemeDecorationType(presetKey || theme?.preset);
+  if (!decoType) return null;
+
+  return (
+    <div
+      className="pointer-events-none absolute inset-0 overflow-hidden select-none z-0"
+      aria-hidden="true"
+    >
+      {decoType === "tet" ? (
+        <>
+          <div className="absolute top-12 right-2 opacity-60">
+            <LanternSvg size={20} />
+          </div>
+          <div className="absolute bottom-24 left-3 opacity-45">
+            <BlossomSvg size={26} color="#FDE047" />
+          </div>
+          <div className="absolute bottom-14 right-4 opacity-40">
+            <BlossomSvg size={20} color="#FBCFE8" />
+          </div>
+        </>
+      ) : decoType === "christmas" ? (
+        <>
+          <SnowflakeSvg size={22} className="absolute top-14 right-3 opacity-55" />
+          <SnowflakeSvg size={16} className="absolute bottom-24 left-4 opacity-40" />
+          <StarSparkleSvg size={18} color="#FDE047" className="absolute bottom-14 right-4 opacity-50" />
+        </>
+      ) : decoType === "floral" ? (
+        <>
+          <BlossomSvg size={24} color="#FBCFE8" className="absolute top-14 right-3 opacity-55" />
+          <BlossomSvg size={20} color="#F9A8D4" className="absolute bottom-20 left-4 opacity-45" />
+        </>
+      ) : (
+        <>
+          <StarSparkleSvg size={20} color="#FDE047" className="absolute top-14 right-3 opacity-55" />
+          <StarSparkleSvg size={16} color="#FBBF24" className="absolute bottom-20 left-4 opacity-40" />
+        </>
+      )}
+    </div>
+  );
+};
+
+TetSidebarOverlay.propTypes = { presetKey: PropTypes.string };
 
 export const TetMembersBanner = ({ currentPreset, onApplyTetPreset }) => {
   const event = getCurrentSeasonalEvent(new Date());
@@ -195,7 +292,36 @@ const FALLING_BLOSSOMS = [
 
 export const TetFallingBlossoms = () => {
   const { theme } = useTheme();
-  if (!isTetThemePreset(theme?.preset)) return null;
+  const decoType = getThemeDecorationType(theme?.preset);
+  if (!decoType || !isFestiveThemePreset(theme?.preset)) return null;
+
+  const renderParticle = (item) => {
+    if (decoType === "christmas") {
+      return <SnowflakeSvg size={item.size} />;
+    }
+    if (decoType === "new_year" || decoType === "national" || decoType === "teachers") {
+      return (
+        <StarSparkleSvg
+          size={item.size}
+          color={item.type === "mai" ? "#FDE047" : "#FBBF24"}
+        />
+      );
+    }
+    if (decoType === "floral") {
+      return (
+        <BlossomSvg
+          size={item.size}
+          color={item.type === "mai" ? "#FBCFE8" : "#F472B6"}
+        />
+      );
+    }
+    return (
+      <BlossomSvg
+        size={item.size}
+        color={item.type === "mai" ? "#FACC15" : "#F9A8D4"}
+      />
+    );
+  };
 
   return (
     <div
@@ -249,10 +375,7 @@ export const TetFallingBlossoms = () => {
             "--sway-x": `${item.sway}px`,
           }}
         >
-          <BlossomSvg
-            size={item.size}
-            color={item.type === "mai" ? "#FACC15" : "#F9A8D4"}
-          />
+          {renderParticle(item)}
         </div>
       ))}
     </div>

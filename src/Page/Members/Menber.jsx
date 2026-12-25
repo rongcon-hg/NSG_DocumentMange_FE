@@ -8,7 +8,7 @@ import axiosInstance from "../../api/axiosInstance";
 import { useNotificationContext } from "../../context/NotificationContext";
 import { useTheme, THEME_PRESETS, DEFAULT_THEME } from "../../context/ThemeContext";
 import { TetMembersBanner } from "../../components/TetDecorations";
-import { isTetThemePreset } from "../../utils/seasonalEvents";
+import { isFestiveThemePreset, isTetThemePreset } from "../../utils/seasonalEvents";
 import GoogleAuthButton from "../../components/GoogleAuthButton";
 import { formatFileName } from "../../utils/formatFileName";
 import { useNavigate } from "react-router-dom";
@@ -904,7 +904,11 @@ const Member = () => {
                                                         NSG
                                                     </div>
                                                     <span className="text-white text-xs font-semibold tracking-tight">
-                                                        {isTetThemePreset(currentPreset) ? "🏮 HỆ THỐNG VĂN PHÒNG SỐ • TẾT VIỆT" : "HỆ THỐNG VĂN PHÒNG SỐ"}
+                                                        {isTetThemePreset(currentPreset)
+                                                          ? "🏮 HỆ THỐNG VĂN PHÒNG SỐ • TẾT VIỆT"
+                                                          : isFestiveThemePreset(currentPreset)
+                                                          ? "✨ HỆ THỐNG VĂN PHÒNG SỐ • LỄ HỘI"
+                                                          : "HỆ THỐNG VĂN PHÒNG SỐ"}
                                                     </span>
                                                 </div>
                                                 <div className="flex items-center gap-2 relative z-10">

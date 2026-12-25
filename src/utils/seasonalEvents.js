@@ -4,8 +4,30 @@ export const TET_PRESET_KEYS = [
   "tet_peach_blossom",
 ];
 
+export const HOLIDAY_PRESET_KEYS = [
+  "holiday_christmas",
+  "holiday_new_year",
+  "holiday_womens_day",
+  "holiday_national_day",
+  "holiday_teachers_day",
+];
+
 export const isTetThemePreset = (presetKey) =>
   TET_PRESET_KEYS.includes(String(presetKey || ""));
+
+export const isFestiveThemePreset = (presetKey) =>
+  isTetThemePreset(presetKey) || HOLIDAY_PRESET_KEYS.includes(String(presetKey || ""));
+
+export const getThemeDecorationType = (presetKey) => {
+  const key = String(presetKey || "");
+  if (isTetThemePreset(key)) return "tet";
+  if (key === "holiday_christmas") return "christmas";
+  if (key === "holiday_new_year") return "new_year";
+  if (key === "holiday_womens_day") return "floral";
+  if (key === "holiday_national_day") return "national";
+  if (key === "holiday_teachers_day") return "teachers";
+  return null;
+};
 
 // Mùng 1 Tết Nguyên Đán (Dương lịch) các năm 2025 - 2032
 const LUNAR_TET_DATES = {
@@ -76,8 +98,8 @@ export const getCurrentSeasonalEvent = (now = new Date()) => {
       subtitle:
         "Kính chúc Quý Thầy/Cô và Cán bộ một mùa Giáng sinh an lành, hạnh phúc bên gia đình và đồng nghiệp.",
       gradient: "linear-gradient(120deg, #064e3b 0%, #047857 45%, #b91c1c 85%, #991b1b 100%)",
-      suggestedPreset: "emerald_green",
-      suggestedPresetLabel: "🎄 Bật giao diện Xanh Giáng Sinh",
+      suggestedPreset: "holiday_christmas",
+      suggestedPresetLabel: "🎄 Bật chủ đề Giáng Sinh An Lành",
     };
   }
 
@@ -93,8 +115,8 @@ export const getCurrentSeasonalEvent = (now = new Date()) => {
       title: `Chào Đón Năm Mới ${newYear} — Khởi Đầu Rực Rỡ`,
       subtitle: `Chúc Quý Thầy/Cô và Cán bộ bước sang năm ${newYear} tràn đầy năng lượng, bứt phá và thành công.`,
       gradient: "linear-gradient(120deg, #1e1b4b 0%, #312e81 45%, #4f46e5 75%, #b45309 100%)",
-      suggestedPreset: "royal_purple",
-      suggestedPresetLabel: "🎆 Bật giao diện Năm Mới",
+      suggestedPreset: "holiday_new_year",
+      suggestedPresetLabel: "🎆 Bật chủ đề Chào Năm Mới",
     };
   }
 
@@ -127,8 +149,8 @@ export const getCurrentSeasonalEvent = (now = new Date()) => {
       subtitle:
         "Kính chúc các Nữ Cán bộ, Giảng viên luôn xinh đẹp, rạng rỡ, hạnh phúc và thành công trong công việc lẫn cuộc sống.",
       gradient: "linear-gradient(120deg, #831843 0%, #be185d 50%, #db2777 85%, #f43f5e 100%)",
-      suggestedPreset: "tet_peach_blossom",
-      suggestedPresetLabel: "🌷 Bật giao diện Sắc Hồng 08/3",
+      suggestedPreset: "holiday_womens_day",
+      suggestedPresetLabel: "🌷 Bật chủ đề Sắc Hồng 08/3",
     };
   }
 
@@ -162,8 +184,8 @@ export const getCurrentSeasonalEvent = (now = new Date()) => {
       subtitle:
         "Chào mừng Ngày Giải phóng miền Nam, thống nhất đất nước và Ngày Quốc tế Lao động 01/05.",
       gradient: "linear-gradient(120deg, #7f1d1d 0%, #b91c1c 55%, #b45309 100%)",
-      suggestedPreset: "burgundy_wine",
-      suggestedPresetLabel: "🇻🇳 Bật giao diện Đỏ Tự Hào",
+      suggestedPreset: "holiday_national_day",
+      suggestedPresetLabel: "🇻🇳 Bật chủ đề Đỏ Sao Vàng",
     };
   }
 
@@ -179,8 +201,8 @@ export const getCurrentSeasonalEvent = (now = new Date()) => {
       subtitle:
         "Kỷ niệm Ngày Quốc khánh nước Cộng hòa Xã hội Chủ nghĩa Việt Nam. Chúc Quý Thầy/Cô kỳ nghỉ lễ vui vẻ, an toàn.",
       gradient: "linear-gradient(120deg, #991b1b 0%, #dc2626 55%, #d97706 100%)",
-      suggestedPreset: "burgundy_wine",
-      suggestedPresetLabel: "🇻🇳 Bật giao diện Đỏ Quốc Khánh",
+      suggestedPreset: "holiday_national_day",
+      suggestedPresetLabel: "🇻🇳 Bật chủ đề Đỏ Sao Vàng",
     };
   }
 
@@ -196,8 +218,8 @@ export const getCurrentSeasonalEvent = (now = new Date()) => {
       subtitle:
         "Gửi lời chúc tốt đẹp nhất tới toàn thể Nữ Cán bộ, Giảng viên — luôn tự tin, tỏa sáng và hạnh phúc.",
       gradient: "linear-gradient(120deg, #831843 0%, #be185d 50%, #db2777 100%)",
-      suggestedPreset: "tet_peach_blossom",
-      suggestedPresetLabel: "🌸 Bật giao diện Sắc Hồng 20/10",
+      suggestedPreset: "holiday_womens_day",
+      suggestedPresetLabel: "🌸 Bật chủ đề Sắc Hồng 20/10",
     };
   }
 
@@ -213,8 +235,8 @@ export const getCurrentSeasonalEvent = (now = new Date()) => {
       subtitle:
         "Kính chúc Quý Thầy/Cô luôn giữ vững ngọn lửa nhiệt huyết, sức khỏe dồi dào và gặt hái nhiều thành công trong sự nghiệp trồng người.",
       gradient: "linear-gradient(120deg, #1e3a8a 0%, #1d4ed8 50%, #b45309 100%)",
-      suggestedPreset: "tet_golden_apricot",
-      suggestedPresetLabel: "🎓 Bật giao diện Tri Ân 20/11",
+      suggestedPreset: "holiday_teachers_day",
+      suggestedPresetLabel: "🎓 Bật chủ đề Tri Ân 20/11",
     };
   }
 
