@@ -363,6 +363,9 @@ const LeaveManagementPage = () => {
       const blob = await exportLeaveExcel({
         year,
         department: departmentFilter || undefined,
+        search: searchText.trim() || undefined,
+        leaveType: leaveTypeFilter || undefined,
+        status: statusFilter || undefined,
       });
       const url = window.URL.createObjectURL(new Blob([blob]));
       const link = document.createElement("a");
