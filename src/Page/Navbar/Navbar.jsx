@@ -538,6 +538,10 @@ const Sidebar = ({ mobileOpen, onMobileClose, onMenuItemClick }) => {
               : []),
           ],
         },
+        {
+          ...createLinkItem("/leave-management", "Quản lý nghỉ phép"),
+          icon: <CalendarOutlined style={{ color: "#0ea5e9" }} />,
+        },
       ],
     },
 

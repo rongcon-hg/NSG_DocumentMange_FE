@@ -82,6 +82,7 @@ const PaperlessMeetingRoomPage = lazy(() => import('./Page/Meeting/PaperlessMeet
 const ApprovalListPage = lazy(() => import('./Page/Approval/ApprovalListPage.jsx'));
 const ApprovalDetailPage = lazy(() => import('./Page/Approval/ApprovalDetailPage.jsx'));
 const ApprovalWorkflowConfigPage = lazy(() => import('./Page/Approval/ApprovalWorkflowConfigPage.jsx'));
+const LeaveManagementPage = lazy(() => import('./Page/LeaveManagement/LeaveManagementPage.jsx'));
 
 const PageLoader = () => (
   <div className="flex items-center justify-center min-h-[260px] w-full">
@@ -205,6 +206,7 @@ function App() {
                 <Route path="training/report" element={<TrainingReportPage />} />
                 <Route path="online-records/submit" element={<SubmitRecordPage />} />
                 <Route path="online-records/list" element={<ManageRecordsPage />} />
+                <Route path="leave-management" element={<LeaveManagementPage />} />
                 <Route element={<ProtectedRoute />}>
                   <Route path="online-records/categories" element={<RecordCategoryPage />} />
                   <Route path="online-records/attachment-types" element={<RecordAttachmentTypePage />} />
