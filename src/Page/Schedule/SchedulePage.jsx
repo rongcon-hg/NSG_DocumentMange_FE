@@ -1050,6 +1050,8 @@ const SchedulePage = () => {
         }
     }, [searchParams]);
 
+    const isExcludeDoneTab = ['todo', 'inprogress', 'overdue'].includes(tab);
+
     useEffect(() => {
         loadUsers();
     }, []);
@@ -1058,7 +1060,7 @@ const SchedulePage = () => {
         if (userId) {
             loadTasks();
         }
-    }, [userId, taskScope, isManagerOrAdmin]);
+    }, [userId, taskScope, isManagerOrAdmin, isExcludeDoneTab]);
 
     useEffect(() => {
         if (userId && users.length > 0 && !currentUser) {
@@ -1090,7 +1092,8 @@ const SchedulePage = () => {
         try {
             const queryParams = {
                 userId,
-                ...(isManagerOrAdmin ? { scope: targetScope } : {})
+                ...(isManagerOrAdmin ? { scope: targetScope } : {}),
+                ...(isExcludeDoneTab ? { excludeDone: '1' } : {}),
             };
             const res = await getTasks(queryParams);
             if (res.success) {
