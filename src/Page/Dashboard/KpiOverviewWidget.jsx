@@ -68,17 +68,10 @@ const KpiOverviewWidget = ({ refreshKey }) => {
     const fetchKpiData = useCallback(async () => {
         setLoading(true);
         try {
-            const params = {};
+            const params = { summaryOnly: '1' };
             if (selectedQuarter) params.quarter = selectedQuarter;
             else if (selectedMonth) params.month = selectedMonth;
             if (selectedYear) params.year = selectedYear;
-
-            if (isChuyenVien) {
-                if (userDeptId) params.departmentId = userDeptId;
-                if (currentUserId) params.userId = currentUserId;
-            } else if (!isBGH && userDeptId) {
-                params.departmentId = userDeptId;
-            }
 
             const res = await getKpiStats(params);
             if (res && res.success && res.data) {
@@ -89,7 +82,7 @@ const KpiOverviewWidget = ({ refreshKey }) => {
         } finally {
             setLoading(false);
         }
-    }, [selectedQuarter, selectedMonth, selectedYear, isBGH, isChuyenVien, currentUserId, userDeptId]);
+    }, [selectedQuarter, selectedMonth, selectedYear]);
 
     useEffect(() => {
         fetchKpiData();

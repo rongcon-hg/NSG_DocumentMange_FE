@@ -12,16 +12,21 @@ const TaskStatsWidget = ({ refreshKey }) => {
     const { userId } = useNotificationContext();
     const navigate = useNavigate();
     const [tasks, setTasks] = useState([]);
+    const [statsSummary, setStatsSummary] = useState(null);
     const [loading, setLoading] = useState(false);
 
     const fetchTasks = useCallback(async () => {
         if (!userId) return;
         setLoading(true);
         try {
-            const res = await getTasks(userId);
-            if (res && res.success) {
+            const res = await getTasks({ userId, statsOnly: '1' });
+            if (res && res.success && res.stats) {
+                setStatsSummary(res.stats);
+            } else if (res && res.success) {
+                setStatsSummary(null);
                 setTasks(res.data || []);
             } else {
+                setStatsSummary(null);
                 setTasks(Array.isArray(res) ? res : (res.tasks || []));
             }
         } catch (error) {
@@ -36,10 +41,10 @@ const TaskStatsWidget = ({ refreshKey }) => {
         fetchTasks();
     }, [fetchTasks, refreshKey]);
 
-    const totalTasks = tasks.length;
-    const todoCount = tasks.filter(t => t.status === 'TODO').length;
-    const inProgressCount = tasks.filter(t => t.status === 'IN_PROGRESS').length;
-    const doneCount = tasks.filter(t => t.status === 'DONE').length;
+    const todoCount = statsSummary ? statsSummary.todo : tasks.filter(t => t.status === 'TODO').length;
+    const inProgressCount = statsSummary ? statsSummary.inProgress : tasks.filter(t => t.status === 'IN_PROGRESS').length;
+    const doneCount = statsSummary ? statsSummary.done : tasks.filter(t => t.status === 'DONE').length;
+    const totalTasks = statsSummary ? statsSummary.total : tasks.length;
 
     const todoRate = totalTasks > 0 ? Math.round((todoCount / totalTasks) * 100) : 0;
     const inProgressRate = totalTasks > 0 ? Math.round((inProgressCount / totalTasks) * 100) : 0;
