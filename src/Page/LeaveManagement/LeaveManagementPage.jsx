@@ -91,6 +91,9 @@ const LeaveManagementPage = () => {
   const [summaryRows, setSummaryRows] = useState([]);
   const [requestRows, setRequestRows] = useState([]);
   const [canManage, setCanManage] = useState(false);
+  const [canViewAll, setCanViewAll] = useState(false);
+  const [isDeptLeader, setIsDeptLeader] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState("");
   const [loadingSummary, setLoadingSummary] = useState(false);
   const [loadingRequests, setLoadingRequests] = useState(false);
   const [syncingQuotas, setSyncingQuotas] = useState(false);
@@ -165,6 +168,9 @@ const LeaveManagementPage = () => {
       });
       setSummaryRows(normalized);
       setCanManage(Boolean(res?.canManage));
+      setCanViewAll(Boolean(res?.canViewAll));
+      setIsDeptLeader(Boolean(res?.isDeptLeader));
+      if (res?.currentUserId) setCurrentUserId(res.currentUserId);
     } catch (error) {
       message.error(error?.response?.data?.message || "Không thể tải tổng hợp quỹ phép năm");
     } finally {
@@ -185,6 +191,12 @@ const LeaveManagementPage = () => {
       setRequestRows(res?.data || []);
       if (typeof res?.canManage === "boolean") {
         setCanManage(res.canManage);
+      }
+      if (typeof res?.isDeptLeader === "boolean") {
+        setIsDeptLeader(res.isDeptLeader);
+      }
+      if (res?.currentUserId) {
+        setCurrentUserId(res.currentUserId);
       }
     } catch (error) {
       message.error(error?.response?.data?.message || "Không thể tải danh sách đơn nghỉ phép");
@@ -259,12 +271,12 @@ const LeaveManagementPage = () => {
   }, [summaryRows]);
 
   useEffect(() => {
-    if (departmentFilter || searchText.trim()) {
+    if (departmentFilter || searchText.trim() || summaryRows.length <= 15) {
       setExpandedDeptKeys(groupedDepartments.map((g) => g.key));
     } else {
       setExpandedDeptKeys([]);
     }
-  }, [groupedDepartments, departmentFilter, searchText]);
+  }, [groupedDepartments, departmentFilter, searchText, summaryRows.length]);
 
   const projectedRemaining = useMemo(() => {
     if (!selectedStaffSummary) return null;
@@ -363,8 +375,9 @@ const LeaveManagementPage = () => {
     setSelectedFile(null);
     setAiResult(null);
     requestForm.resetFields();
+    const defaultUserId = prefillUserId || (!canManage && !isDeptLeader ? currentUserId : undefined);
     requestForm.setFieldsValue({
-      userId: prefillUserId,
+      userId: defaultUserId,
       leaveType: "ANNUAL_LEAVE",
       dateRange: [dayjs(), dayjs()],
       leaveDays: 1,
@@ -601,34 +614,38 @@ const LeaveManagementPage = () => {
       align: "center",
       render: (v) => (v > 0 ? `${v} ngày` : "0"),
     },
-    ...(canManage
-      ? [
-          {
-            title: "Thao tác",
-            key: "actions",
-            width: 165,
-            fixed: "right",
-            align: "center",
-            render: (_, record) => (
-              <Space size="small">
-                <Tooltip title="Cập nhật quỹ phép & thâm niên">
-                  <Button size="small" icon={<EditOutlined />} onClick={() => openQuotaModal(record)}>
-                    Quỹ phép
-                  </Button>
-                </Tooltip>
-                <Tooltip title="Ghi nhận đơn nghỉ phép cho nhân sự này">
-                  <Button
-                    size="small"
-                    type="primary"
-                    icon={<PlusOutlined />}
-                    onClick={() => openCreateRequestModal(record.userId)}
-                  />
-                </Tooltip>
-              </Space>
-            ),
-          },
-        ]
-      : []),
+    {
+      title: "Thao tác",
+      key: "actions",
+      width: 165,
+      fixed: "right",
+      align: "center",
+      render: (_, record) => {
+        const canCreateForUser = canManage || isDeptLeader || record.userId === currentUserId;
+        if (!canManage && !canCreateForUser) return null;
+        return (
+          <Space size="small">
+            {canManage && (
+              <Tooltip title="Cập nhật quỹ phép & thâm niên">
+                <Button size="small" icon={<EditOutlined />} onClick={() => openQuotaModal(record)}>
+                  Quỹ phép
+                </Button>
+              </Tooltip>
+            )}
+            {canCreateForUser && (
+              <Tooltip title="Cập nhật đơn nghỉ phép cho nhân sự này">
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  onClick={() => openCreateRequestModal(record.userId)}
+                />
+              </Tooltip>
+            )}
+          </Space>
+        );
+      },
+    },
   ];
 
   const requestColumns = [
@@ -734,32 +751,33 @@ const LeaveManagementPage = () => {
           </Text>
         ),
     },
-    ...(canManage
-      ? [
-          {
-            title: "Thao tác",
-            key: "actions",
-            width: 110,
-            align: "center",
-            render: (_, record) => (
-              <Space size="small">
-                <Tooltip title="Sửa đơn nghỉ phép">
-                  <Button size="small" icon={<EditOutlined />} onClick={() => openEditRequestModal(record)} />
-                </Tooltip>
-                <Popconfirm
-                  title="Xóa đơn nghỉ phép này?"
-                  description="Nếu đơn đã trừ phép năm, hệ thống sẽ tự động hoàn lại ngày phép."
-                  okText="Xóa"
-                  cancelText="Hủy"
-                  onConfirm={() => handleDeleteRequest(record._id)}
-                >
-                  <Button size="small" danger icon={<DeleteOutlined />} />
-                </Popconfirm>
-              </Space>
-            ),
-          },
-        ]
-      : []),
+    {
+      title: "Thao tác",
+      key: "actions",
+      width: 110,
+      align: "center",
+      render: (_, record) => {
+        const reqUserId = record.user?._id || record.user;
+        const canEditReq = canManage || isDeptLeader || reqUserId === currentUserId;
+        if (!canEditReq) return null;
+        return (
+          <Space size="small">
+            <Tooltip title="Sửa đơn nghỉ phép">
+              <Button size="small" icon={<EditOutlined />} onClick={() => openEditRequestModal(record)} />
+            </Tooltip>
+            <Popconfirm
+              title="Xóa đơn nghỉ phép này?"
+              description="Nếu đơn đã trừ phép năm, hệ thống sẽ tự động hoàn lại ngày phép."
+              okText="Xóa"
+              cancelText="Hủy"
+              onConfirm={() => handleDeleteRequest(record._id)}
+            >
+              <Button size="small" danger icon={<DeleteOutlined />} />
+            </Popconfirm>
+          </Space>
+        );
+      },
+    },
   ];
 
   return (
@@ -795,25 +813,23 @@ const LeaveManagementPage = () => {
               Xuất Excel
             </Button>
             {canManage && (
-              <>
-                <Button
-                  icon={<SyncOutlined />}
-                  loading={syncingQuotas}
-                  onClick={handleSyncQuotas}
-                  style={{ background: "rgba(255,255,255,0.16)", color: "#fff", borderColor: "rgba(255,255,255,0.35)" }}
-                >
-                  Đồng bộ quỹ phép
-                </Button>
-                <Button
-                  type="primary"
-                  icon={<RobotOutlined />}
-                  onClick={() => openCreateRequestModal()}
-                  style={{ background: "#10b981", borderColor: "#10b981", fontWeight: 600 }}
-                >
-                  Cập nhật đơn (AI)
-                </Button>
-              </>
+              <Button
+                icon={<SyncOutlined />}
+                loading={syncingQuotas}
+                onClick={handleSyncQuotas}
+                style={{ background: "rgba(255,255,255,0.16)", color: "#fff", borderColor: "rgba(255,255,255,0.35)" }}
+              >
+                Đồng bộ quỹ phép
+              </Button>
             )}
+            <Button
+              type="primary"
+              icon={<RobotOutlined />}
+              onClick={() => openCreateRequestModal()}
+              style={{ background: "#10b981", borderColor: "#10b981", fontWeight: 600 }}
+            >
+              Cập nhật đơn (AI)
+            </Button>
           </Space>
         </div>
       </div>
@@ -866,19 +882,21 @@ const LeaveManagementPage = () => {
       <Card bordered={false} className="shadow-sm rounded-xl">
         <div className="flex flex-wrap items-center gap-3 mb-4">
           <Select value={year} onChange={setYear} options={yearOptions} style={{ width: 130 }} />
-          <Select
-            allowClear
-            placeholder="Tất cả đơn vị công tác"
-            value={departmentFilter}
-            onChange={setDepartmentFilter}
-            style={{ width: 240 }}
-            showSearch
-            optionFilterProp="label"
-            options={departments.map((d) => ({
-              value: d._id,
-              label: d.departmentName || d.name,
-            }))}
-          />
+          {canViewAll && (
+            <Select
+              allowClear
+              placeholder="Tất cả đơn vị công tác"
+              value={departmentFilter}
+              onChange={setDepartmentFilter}
+              style={{ width: 240 }}
+              showSearch
+              optionFilterProp="label"
+              options={departments.map((d) => ({
+                value: d._id,
+                label: d.departmentName || d.name,
+              }))}
+            />
+          )}
           <Input
             allowClear
             prefix={<SearchOutlined className="text-slate-400" />}
@@ -1155,6 +1173,7 @@ const LeaveManagementPage = () => {
                     showSearch
                     placeholder="Chọn nhân sự"
                     optionFilterProp="label"
+                    disabled={Boolean(editingRequest) || (!canManage && !isDeptLeader)}
                     options={summaryRows.map((u) => ({
                       value: u.userId,
                       label: `${u.name} (${u.departmentName}) - Còn ${u.remainingDays} ngày`,
