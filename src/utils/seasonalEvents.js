@@ -1,0 +1,235 @@
+export const TET_PRESET_KEYS = [
+  "tet_crimson_gold",
+  "tet_golden_apricot",
+  "tet_peach_blossom",
+];
+
+export const isTetThemePreset = (presetKey) =>
+  TET_PRESET_KEYS.includes(String(presetKey || ""));
+
+// Mùng 1 Tết Nguyên Đán (Dương lịch) các năm 2025 - 2032
+const LUNAR_TET_DATES = {
+  2025: [1, 29],
+  2026: [2, 17],
+  2027: [2, 6],
+  2028: [1, 26],
+  2029: [2, 13],
+  2030: [2, 3],
+  2031: [1, 23],
+  2032: [2, 11],
+};
+
+// Giỗ Tổ Hùng Vương 10/3 Âm lịch (Dương lịch) các năm 2025 - 2032
+const HUNG_KINGS_DATES = {
+  2025: [4, 7],
+  2026: [4, 26],
+  2027: [4, 16],
+  2028: [4, 4],
+  2029: [4, 23],
+  2030: [4, 12],
+  2031: [5, 1],
+  2032: [4, 19],
+};
+
+const isWithinDayWindow = (date, month, day, daysBefore = 0, daysAfter = 0) => {
+  const target = new Date(date.getFullYear(), month - 1, day);
+  const current = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const diffDays = Math.round((current.getTime() - target.getTime()) / (1000 * 60 * 60 * 24));
+  return diffDays >= -daysBefore && diffDays <= daysAfter;
+};
+
+/**
+ * Xác định sự kiện / ngày lễ Việt Nam & Quốc tế theo ngày hiện tại
+ */
+export const getCurrentSeasonalEvent = (now = new Date()) => {
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1;
+  const day = now.getDate();
+
+  // 1. Tết Nguyên Đán (10 ngày trước Tết -> Mùng 8 Tết)
+  const tetTuple = LUNAR_TET_DATES[year];
+  if (tetTuple && isWithinDayWindow(now, tetTuple[0], tetTuple[1], 10, 7)) {
+    return {
+      key: "tet_nguyen_dan",
+      themeType: "tet",
+      badge: "🏮 TẾT CỔ TRUYỀN VIỆT NAM",
+      emojiLeft: "🏮",
+      emojiRight: "🌼",
+      title: "Chúc Mừng Năm Mới — An Khang Thịnh Vượng",
+      subtitle:
+        "Kính chúc Quý Thầy/Cô và Cán bộ năm mới dồi dào sức khỏe, hạnh phúc, vạn sự như ý. Bạn có thể bật bộ màu Tết bên dưới để trang trí giao diện làm việc.",
+      gradient: "linear-gradient(120deg, #7f1d1d 0%, #b91c1c 45%, #dc2626 75%, #b45309 100%)",
+      suggestedPreset: "tet_crimson_gold",
+      suggestedPresetLabel: "🏮 Bật giao diện Tết Đỏ Lộc Xuân",
+    };
+  }
+
+  // 2. Giáng Sinh / Noel (20/12 - 26/12)
+  if (month === 12 && day >= 20 && day <= 26) {
+    return {
+      key: "christmas",
+      themeType: "christmas",
+      badge: "🎄 MERRY CHRISTMAS • GIÁNG SINH AN LÀNH",
+      emojiLeft: "🎄",
+      emojiRight: "❄️",
+      title: "Chúc Mừng Giáng Sinh — An Lành & Ấm Áp",
+      subtitle:
+        "Kính chúc Quý Thầy/Cô và Cán bộ một mùa Giáng sinh an lành, hạnh phúc bên gia đình và đồng nghiệp.",
+      gradient: "linear-gradient(120deg, #064e3b 0%, #047857 45%, #b91c1c 85%, #991b1b 100%)",
+      suggestedPreset: "emerald_green",
+      suggestedPresetLabel: "🎄 Bật giao diện Xanh Giáng Sinh",
+    };
+  }
+
+  // 3. Tết Dương Lịch / Tết Tây (27/12 - 05/01)
+  if ((month === 12 && day >= 27) || (month === 1 && day <= 5)) {
+    const newYear = month === 12 ? year + 1 : year;
+    return {
+      key: "new_year",
+      themeType: "new_year",
+      badge: `🎆 HAPPY NEW YEAR ${newYear} • TẾT DƯƠNG LỊCH`,
+      emojiLeft: "🎆",
+      emojiRight: "✨",
+      title: `Chào Đón Năm Mới ${newYear} — Khởi Đầu Rực Rỡ`,
+      subtitle: `Chúc Quý Thầy/Cô và Cán bộ bước sang năm ${newYear} tràn đầy năng lượng, bứt phá và thành công.`,
+      gradient: "linear-gradient(120deg, #1e1b4b 0%, #312e81 45%, #4f46e5 75%, #b45309 100%)",
+      suggestedPreset: "royal_purple",
+      suggestedPresetLabel: "🎆 Bật giao diện Năm Mới",
+    };
+  }
+
+  // 4. Ngày Thầy thuốc Việt Nam (26/02 - 28/02)
+  if (month === 2 && day >= 26 && day <= 28) {
+    return {
+      key: "doctors_day",
+      themeType: "celebration",
+      badge: "⚕️ NGÀY THẦY THUỐC VIỆT NAM 27/02",
+      emojiLeft: "💐",
+      emojiRight: "🩺",
+      title: "Chào Mừng Ngày Thầy Thuốc Việt Nam 27/02",
+      subtitle:
+        "Tri ân những cống hiến thầm lặng của đội ngũ y bác sĩ và giảng viên khối ngành Sức khỏe.",
+      gradient: "linear-gradient(120deg, #134e4a 0%, #0f766e 50%, #0284c7 100%)",
+      suggestedPreset: "teal_ocean",
+      suggestedPresetLabel: "💐 Bật giao diện Xanh Mòng Két",
+    };
+  }
+
+  // 5. Ngày Quốc tế Phụ nữ (06/03 - 09/03)
+  if (month === 3 && day >= 6 && day <= 9) {
+    return {
+      key: "womens_day",
+      themeType: "floral",
+      badge: "💐 QUỐC TẾ PHỤ NỮ 08/03",
+      emojiLeft: "🌷",
+      emojiRight: "💐",
+      title: "Chúc Mừng Ngày Quốc Tế Phụ Nữ 08/03",
+      subtitle:
+        "Kính chúc các Nữ Cán bộ, Giảng viên luôn xinh đẹp, rạng rỡ, hạnh phúc và thành công trong công việc lẫn cuộc sống.",
+      gradient: "linear-gradient(120deg, #831843 0%, #be185d 50%, #db2777 85%, #f43f5e 100%)",
+      suggestedPreset: "tet_peach_blossom",
+      suggestedPresetLabel: "🌷 Bật giao diện Sắc Hồng 08/3",
+    };
+  }
+
+  // 6. Giỗ Tổ Hùng Vương (10/3 Âm lịch)
+  const hungTuple = HUNG_KINGS_DATES[year];
+  if (hungTuple && isWithinDayWindow(now, hungTuple[0], hungTuple[1], 2, 1)) {
+    return {
+      key: "hung_kings",
+      themeType: "national",
+      badge: "🇻🇳 GIỖ TỔ HÙNG VƯƠNG (MÙNG 10/3 ÂM LỊCH)",
+      emojiLeft: "🇻🇳",
+      emojiRight: "🪷",
+      title: "Giỗ Tổ Hùng Vương — Uống Nước Nhớ Nguồn",
+      subtitle:
+        "Tưởng nhớ công đức các Vua Hùng đã có công dựng nước, giữ nước. Chúc Quý Thầy/Cô kỳ nghỉ lễ bình an.",
+      gradient: "linear-gradient(120deg, #7f1d1d 0%, #991b1b 50%, #b45309 100%)",
+      suggestedPreset: "tet_golden_apricot",
+      suggestedPresetLabel: "🪷 Bật giao diện Vàng Kim",
+    };
+  }
+
+  // 7. Đại lễ 30/04 - 01/05 (28/04 - 02/05)
+  if ((month === 4 && day >= 28) || (month === 5 && day <= 2)) {
+    return {
+      key: "reunification_labor",
+      themeType: "national",
+      badge: "🇻🇳 KỶ NIỆM 30/04 & QUỐC TẾ LAO ĐỘNG 01/05",
+      emojiLeft: "🇻🇳",
+      emojiRight: "⭐",
+      title: "Chào Mừng Đại Lễ 30/04 — 01/05",
+      subtitle:
+        "Chào mừng Ngày Giải phóng miền Nam, thống nhất đất nước và Ngày Quốc tế Lao động 01/05.",
+      gradient: "linear-gradient(120deg, #7f1d1d 0%, #b91c1c 55%, #b45309 100%)",
+      suggestedPreset: "burgundy_wine",
+      suggestedPresetLabel: "🇻🇳 Bật giao diện Đỏ Tự Hào",
+    };
+  }
+
+  // 8. Quốc khánh 02/09 (30/08 - 03/09)
+  if ((month === 8 && day >= 30) || (month === 9 && day <= 3)) {
+    return {
+      key: "national_day",
+      themeType: "national",
+      badge: "🇻🇳 QUỐC KHÁNH NƯỚC CHXHCN VIỆT NAM 02/09",
+      emojiLeft: "🇻🇳",
+      emojiRight: "⭐",
+      title: "Chào Mừng Ngày Quốc Khánh 02/09",
+      subtitle:
+        "Kỷ niệm Ngày Quốc khánh nước Cộng hòa Xã hội Chủ nghĩa Việt Nam. Chúc Quý Thầy/Cô kỳ nghỉ lễ vui vẻ, an toàn.",
+      gradient: "linear-gradient(120deg, #991b1b 0%, #dc2626 55%, #d97706 100%)",
+      suggestedPreset: "burgundy_wine",
+      suggestedPresetLabel: "🇻🇳 Bật giao diện Đỏ Quốc Khánh",
+    };
+  }
+
+  // 9. Ngày Phụ nữ Việt Nam (18/10 - 21/10)
+  if (month === 10 && day >= 18 && day <= 21) {
+    return {
+      key: "vn_womens_day",
+      themeType: "floral",
+      badge: "🌸 NGÀY PHỤ NỮ VIỆT NAM 20/10",
+      emojiLeft: "🌸",
+      emojiRight: "💐",
+      title: "Chúc Mừng Ngày Phụ Nữ Việt Nam 20/10",
+      subtitle:
+        "Gửi lời chúc tốt đẹp nhất tới toàn thể Nữ Cán bộ, Giảng viên — luôn tự tin, tỏa sáng và hạnh phúc.",
+      gradient: "linear-gradient(120deg, #831843 0%, #be185d 50%, #db2777 100%)",
+      suggestedPreset: "tet_peach_blossom",
+      suggestedPresetLabel: "🌸 Bật giao diện Sắc Hồng 20/10",
+    };
+  }
+
+  // 10. Ngày Nhà giáo Việt Nam (15/11 - 21/11)
+  if (month === 11 && day >= 15 && day <= 21) {
+    return {
+      key: "teachers_day",
+      themeType: "teachers",
+      badge: "🎓 NGÀY NHÀ GIÁO VIỆT NAM 20/11",
+      emojiLeft: "🎓",
+      emojiRight: "📚",
+      title: "Tri Ân Ngày Nhà Giáo Việt Nam 20/11",
+      subtitle:
+        "Kính chúc Quý Thầy/Cô luôn giữ vững ngọn lửa nhiệt huyết, sức khỏe dồi dào và gặt hái nhiều thành công trong sự nghiệp trồng người.",
+      gradient: "linear-gradient(120deg, #1e3a8a 0%, #1d4ed8 50%, #b45309 100%)",
+      suggestedPreset: "tet_golden_apricot",
+      suggestedPresetLabel: "🎓 Bật giao diện Tri Ân 20/11",
+    };
+  }
+
+  // Mặc định ngày thường
+  return {
+    key: "regular",
+    themeType: "regular",
+    badge: "✨ HỆ THỐNG VĂN PHÒNG SỐ NSG-OFFICE",
+    emojiLeft: "🌟",
+    emojiRight: "💼",
+    title: "Chúc Một Ngày Làm Việc Hiệu Quả & Nhiều Năng Lượng",
+    subtitle:
+      "Bạn có thể cá nhân hóa màu sắc Header & Menu bên dưới theo sở thích hoặc trải nghiệm các bộ màu lễ hội.",
+    gradient: "linear-gradient(120deg, #0f172a 0%, #1e3a8a 55%, #0369a1 100%)",
+    suggestedPreset: "blue_ocean",
+    suggestedPresetLabel: "✨ Dùng giao diện Xanh Đại Dương",
+  };
+};

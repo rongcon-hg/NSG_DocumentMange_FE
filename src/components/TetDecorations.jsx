@@ -1,14 +1,6 @@
 import PropTypes from "prop-types";
 import { useTheme } from "../context/ThemeContext.jsx";
-
-export const TET_PRESET_KEYS = [
-  "tet_crimson_gold",
-  "tet_golden_apricot",
-  "tet_peach_blossom",
-];
-
-export const isTetThemePreset = (presetKey) =>
-  TET_PRESET_KEYS.includes(String(presetKey || ""));
+import { getCurrentSeasonalEvent, isTetThemePreset } from "../utils/seasonalEvents.js";
 
 const LanternSvg = ({ size = 26, className = "" }) => (
   <svg
@@ -116,55 +108,62 @@ export const TetSidebarOverlay = () => (
 );
 
 export const TetMembersBanner = ({ currentPreset, onApplyTetPreset }) => {
-  const isTetActive = isTetThemePreset(currentPreset);
+  const event = getCurrentSeasonalEvent(new Date());
+  const isSuggestedActive = currentPreset === event.suggestedPreset;
+  const showTetOrnaments = event.themeType === "tet" || isTetThemePreset(currentPreset);
 
   return (
     <div
-      className="relative overflow-hidden rounded-2xl mb-6 p-5 sm:p-6 text-white shadow-md border border-amber-300/60"
-      style={{
-        background:
-          "linear-gradient(120deg, #7f1d1d 0%, #b91c1c 45%, #dc2626 75%, #b45309 100%)",
-      }}
+      className="relative overflow-hidden rounded-2xl mb-6 p-5 sm:p-6 text-white shadow-md border border-white/25"
+      style={{ background: event.gradient }}
     >
-      {/* Decorative lanterns & blossoms */}
-      <div className="pointer-events-none absolute top-0 right-6 flex items-start gap-3 opacity-90">
-        <BlossomSvg size={22} color="#FDE047" className="mt-3" />
-        <LanternSvg size={28} />
-        <LanternSvg size={22} className="hidden sm:block" />
-      </div>
-      <div className="pointer-events-none absolute -bottom-3 left-4 flex items-center gap-2 opacity-75">
-        <BlossomSvg size={26} color="#FDE047" />
-        <BlossomSvg size={18} color="#FBCFE8" />
-        <BlossomSvg size={22} color="#FBBF24" />
-      </div>
+      {/* Decorative ornaments */}
+      {showTetOrnaments ? (
+        <>
+          <div className="pointer-events-none absolute top-0 right-6 flex items-start gap-3 opacity-90">
+            <BlossomSvg size={22} color="#FDE047" className="mt-3" />
+            <LanternSvg size={28} />
+            <LanternSvg size={22} className="hidden sm:block" />
+          </div>
+          <div className="pointer-events-none absolute -bottom-3 left-4 flex items-center gap-2 opacity-75">
+            <BlossomSvg size={26} color="#FDE047" />
+            <BlossomSvg size={18} color="#FBCFE8" />
+            <BlossomSvg size={22} color="#FBBF24" />
+          </div>
+        </>
+      ) : (
+        <div className="pointer-events-none absolute top-3 right-6 text-4xl sm:text-5xl opacity-25 select-none">
+          {event.emojiLeft} {event.emojiRight}
+        </div>
+      )}
 
       <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-4 pr-0 md:pr-28">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-xs font-semibold tracking-wide mb-2">
-            <span>🏮</span>
-            <span>KHÔNG KHÍ TẾT CỔ TRUYỀN VIỆT NAM</span>
-            <span>🌼</span>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/30 text-amber-100 text-xs font-semibold tracking-wide mb-2">
+            <span>{event.emojiLeft}</span>
+            <span>{event.badge.replace(/^[^\s]+\s/, "")}</span>
+            <span>{event.emojiRight}</span>
           </div>
-          <h3 className="text-xl sm:text-2xl font-bold text-amber-100 m-0">
-            Chúc Mừng Năm Mới — An Khang Thịnh Vượng
+          <h3 className="text-xl sm:text-2xl font-bold text-white m-0">
+            {event.title}
           </h3>
-          <p className="text-amber-50/90 text-sm mt-1 mb-0">
-            Kính chúc Quý Thầy/Cô và Cán bộ năm mới nhiều sức khỏe, vạn sự như ý. Bạn có thể chọn bộ màu Tết bên dưới để trang trí Header &amp; Menu làm việc.
+          <p className="text-white/90 text-sm mt-1 mb-0">
+            {event.subtitle}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {!isTetActive ? (
+          {!isSuggestedActive ? (
             <button
               type="button"
-              onClick={() => onApplyTetPreset?.("tet_crimson_gold")}
-              className="cursor-pointer px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-red-950 font-semibold text-sm shadow-sm transition-colors border-0"
+              onClick={() => onApplyTetPreset?.(event.suggestedPreset)}
+              className="cursor-pointer px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-sm shadow-sm transition-colors border-0"
             >
-              🏮 Bật giao diện Tết Đỏ Lộc Xuân
+              {event.suggestedPresetLabel}
             </button>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-400/25 border border-amber-300/60 text-amber-100 text-xs font-semibold">
-              ✨ Đang dùng giao diện Tết Việt Nam
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/20 border border-white/35 text-white text-xs font-semibold">
+              ✨ Đang dùng bộ màu gợi ý dịp này
             </span>
           )}
         </div>

@@ -12,7 +12,8 @@ import { isBghUser, isHieuTruongUser, isCapTruongUser, isCapPhoUser } from "../.
 import { getExternalMenusApi } from "../../api/externalMenuApi.js";
 import { getPendingWorkScheduleCount } from "../../api/workScheduleApi.js";
 import { useTheme } from "../../context/ThemeContext.jsx";
-import { TetSidebarOverlay, isTetThemePreset } from "../../components/TetDecorations.jsx";
+import { TetSidebarOverlay } from "../../components/TetDecorations.jsx";
+import { isTetThemePreset } from "../../utils/seasonalEvents.js";
 import citySkyline from "../../assets/sidebar-city-skyline.png";
 import "./bell.css";
 import PWAInstallAndNotify from "../../components/PWA/PWAInstallAndNotify.jsx";

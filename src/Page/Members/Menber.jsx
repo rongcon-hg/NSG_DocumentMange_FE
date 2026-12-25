@@ -7,7 +7,8 @@ import { getUserInfo, updateUserInfo, uploadAvatarApi, deleteAvatarApi } from ".
 import axiosInstance from "../../api/axiosInstance";
 import { useNotificationContext } from "../../context/NotificationContext";
 import { useTheme, THEME_PRESETS, DEFAULT_THEME } from "../../context/ThemeContext";
-import { TetMembersBanner, isTetThemePreset } from "../../components/TetDecorations";
+import { TetMembersBanner } from "../../components/TetDecorations";
+import { isTetThemePreset } from "../../utils/seasonalEvents";
 import GoogleAuthButton from "../../components/GoogleAuthButton";
 import { formatFileName } from "../../utils/formatFileName";
 import { useNavigate } from "react-router-dom";
