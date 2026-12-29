@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useTheme } from "../context/ThemeContext.jsx";
 import {
@@ -315,12 +315,155 @@ const FALLING_BLOSSOMS = [
   { id: 18, left: "79%", size: 15, duration: "14.5s", delay: "-7.5s", sway: -22, type: "mai" },
 ];
 
+const FIREWORK_COLORS = ["#FDE047", "#F59E0B", "#F43F5E", "#38BDF8", "#C084FC", "#34D399"];
+
+const NewYearFireworks = () => {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof window === "undefined") return undefined;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return undefined;
+    }
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return undefined;
+
+    let animId = null;
+    let width = (canvas.width = window.innerWidth);
+    let height = (canvas.height = window.innerHeight);
+
+    const handleResize = () => {
+      if (!canvas) return;
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    };
+    window.addEventListener("resize", handleResize);
+
+    const rockets = [];
+    const particles = [];
+    let lastSpawn = 0;
+
+    const spawnRocket = () => {
+      rockets.push({
+        x: width * (0.12 + Math.random() * 0.76),
+        y: height + 10,
+        vx: (Math.random() - 0.5) * 1.4,
+        vy: -(7.5 + Math.random() * 3.5),
+        targetY: height * (0.16 + Math.random() * 0.36),
+        color: FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)],
+        trail: [],
+      });
+    };
+
+    const burst = (rocket) => {
+      const count = 32;
+      for (let i = 0; i < count; i += 1) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.15;
+        const speed = 1.8 + Math.random() * 3.8;
+        particles.push({
+          x: rocket.x,
+          y: rocket.y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          alpha: 1,
+          decay: 0.014 + Math.random() * 0.012,
+          radius: 1.6 + Math.random() * 1.6,
+          color: Math.random() > 0.3 ? rocket.color : FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)],
+        });
+      }
+    };
+
+    const render = (now) => {
+      ctx.clearRect(0, 0, width, height);
+
+      if (now - lastSpawn > 850 && rockets.length < 3) {
+        spawnRocket();
+        lastSpawn = now;
+      }
+
+      for (let i = rockets.length - 1; i >= 0; i -= 1) {
+        const r = rockets[i];
+        r.trail.push({ x: r.x, y: r.y });
+        if (r.trail.length > 8) r.trail.shift();
+
+        r.x += r.vx;
+        r.y += r.vy;
+        r.vy += 0.045;
+
+        // Vẽ vệt pháo hoa bắn lên từ dưới
+        for (let t = 0; t < r.trail.length; t += 1) {
+          const pt = r.trail[t];
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 1.8, 0, Math.PI * 2);
+          ctx.fillStyle = r.color;
+          ctx.globalAlpha = (t + 1) / r.trail.length * 0.65;
+          ctx.fill();
+        }
+
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = "#FEF08A";
+        ctx.globalAlpha = 1;
+        ctx.fill();
+
+        if (r.y <= r.targetY || r.vy >= -0.8) {
+          burst(r);
+          rockets.splice(i, 1);
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i -= 1) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vx *= 0.98;
+        p.vy = p.vy * 0.98 + 0.055;
+        p.alpha -= p.decay;
+
+        if (p.alpha <= 0) {
+          particles.splice(i, 1);
+        } else {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = p.alpha;
+          ctx.fill();
+        }
+      }
+
+      ctx.globalAlpha = 1;
+      animId = window.requestAnimationFrame(render);
+    };
+
+    animId = window.requestAnimationFrame(render);
+
+    return () => {
+      if (animId) window.cancelAnimationFrame(animId);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="pointer-events-none fixed inset-0 z-[999] print:hidden"
+      aria-hidden="true"
+    />
+  );
+};
+
 export const TetFallingBlossoms = ({ presetKeyOverride }) => {
   const { theme } = useTheme();
   const effectsEnabled = useSeasonalEffectsEnabled();
   const activeKey = presetKeyOverride || theme?.preset;
   const decoType = getThemeDecorationType(activeKey);
   if (!effectsEnabled || !decoType || !isFestiveThemePreset(activeKey)) return null;
+
+  if (decoType === "new_year") {
+    return <NewYearFireworks />;
+  }
 
   const renderParticle = (item) => {
     if (decoType === "christmas") {

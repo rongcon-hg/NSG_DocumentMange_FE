@@ -7,10 +7,17 @@ const NOTE = {
   R: 0,
 };
 
-// Giai điệu nhẹ nhàng (nốt, độ dài theo beat)
+// Nguồn nhạc tiếng Việt có lời công khai (tự động fallback sang Web Audio nếu mạng chặn/offline)
+const THEME_AUDIO_URLS = {
+  tet: "https://archive.org/download/ngay-tet-que-em-tam-ca-ao-trang-tet-viet-nct-choice-v.-a-playlist-nhac-cua-tui/Ng%C3%A0y%20T%E1%BA%BFt%20Qu%C3%AA%20Em%20-%20Tam%20Ca%20%C3%81o%20Tr%E1%BA%AFng%20-%20T%E1%BA%BFt%20Vi%E1%BB%87t-%20NCT%20Choice%20-%20V.A%20-%20Playlist%20NhacCuaTui.mp3",
+  new_year: "https://archive.org/download/ngay-tet-que-em-tam-ca-ao-trang-tet-viet-nct-choice-v.-a-playlist-nhac-cua-tui/Ng%C3%A0y%20T%E1%BA%BFt%20Qu%C3%AA%20Em%20-%20Tam%20Ca%20%C3%81o%20Tr%E1%BA%AFng%20-%20T%E1%BA%BFt%20Vi%E1%BB%87t-%20NCT%20Choice%20-%20V.A%20-%20Playlist%20NhacCuaTui.mp3",
+  christmas: "https://archive.org/download/tncd-106-giang-sinh-dac-biet-don-ho/TNCD%20106%20-%20Giang%20Sinh%20Dac%20Biet%20-%20Don%20Ho/01.%20Lien%20Khuc%20Giang%20Sinh%20-%20Don%20Ho.mp3",
+};
+
+// Giai điệu nhẹ nhàng (nốt, độ dài theo beat) - dùng làm fallback hoặc cho các chủ đề khác
 const MELODIES = {
   christmas: {
-    label: "Giáng Sinh (Jingle Bells)",
+    label: "Giáng Sinh (Liên khúc Tiếng Việt)",
     tempoMs: 320,
     notes: [
       ["E5", 1], ["E5", 1], ["E5", 2],
@@ -22,7 +29,7 @@ const MELODIES = {
     ],
   },
   tet: {
-    label: "Nhạc Xuân Tết Việt",
+    label: "Ngày Tết Quê Em (Tiếng Việt)",
     tempoMs: 300,
     notes: [
       ["C5", 1], ["D5", 1], ["E5", 1], ["G5", 1],
@@ -34,7 +41,7 @@ const MELODIES = {
     ],
   },
   new_year: {
-    label: "Chào Năm Mới (Auld Lang Syne)",
+    label: "Chào Năm Mới (Ngày Tết Quê Em)",
     tempoMs: 380,
     notes: [
       ["G4", 1], ["C5", 1.5], ["C5", 0.5], ["C5", 1], ["E5", 1],
@@ -88,6 +95,7 @@ class SeasonalMusicPlayer {
   constructor() {
     this.ctx = null;
     this.timerId = null;
+    this.audio = null;
     this.isPlaying = false;
     this.stepIndex = 0;
     this.currentThemeType = "regular";
@@ -151,11 +159,15 @@ class SeasonalMusicPlayer {
     this.timerId = window.setTimeout(() => this.scheduleNext(), stepMs);
   }
 
+  startSynthLoop() {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.isPlaying) return;
+    this.stepIndex = 0;
+    this.scheduleNext();
+  }
+
   start(presetKey) {
     const nextType = this.resolveThemeType(presetKey);
-    const ctx = this.ensureContext();
-    if (!ctx) return false;
-
     if (this.isPlaying && this.currentThemeType === nextType) {
       return true;
     }
@@ -163,8 +175,35 @@ class SeasonalMusicPlayer {
     this.stop();
     this.currentThemeType = nextType;
     this.isPlaying = true;
-    this.stepIndex = 0;
-    this.scheduleNext();
+
+    const audioUrl = THEME_AUDIO_URLS[nextType];
+    if (audioUrl && typeof Audio !== "undefined") {
+      try {
+        const audio = new Audio(audioUrl);
+        audio.loop = true;
+        audio.volume = 0.45;
+        audio.preload = "auto";
+        this.audio = audio;
+
+        const handleFallback = () => {
+          if (this.audio === audio && this.isPlaying) {
+            this.audio = null;
+            this.startSynthLoop();
+          }
+        };
+
+        audio.addEventListener("error", handleFallback, { once: true });
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.catch === "function") {
+          playPromise.catch(handleFallback);
+        }
+        return true;
+      } catch {
+        this.audio = null;
+      }
+    }
+
+    this.startSynthLoop();
     return true;
   }
 
@@ -179,6 +218,15 @@ class SeasonalMusicPlayer {
 
   stop() {
     this.isPlaying = false;
+    if (this.audio) {
+      try {
+        this.audio.pause();
+        this.audio.src = "";
+      } catch {
+        // ignore audio cleanup error
+      }
+      this.audio = null;
+    }
     if (this.timerId) {
       window.clearTimeout(this.timerId);
       this.timerId = null;
