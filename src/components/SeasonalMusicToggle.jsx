@@ -5,18 +5,11 @@ import PropTypes from "prop-types";
 import { useTheme } from "../context/ThemeContext.jsx";
 import { seasonalMusicPlayer } from "../utils/seasonalMusic.js";
 
-const MUSIC_PREF_KEY = "seasonal_music_enabled";
-
 const SeasonalMusicToggle = ({ presetOverride, compact = false, lightMode = false }) => {
   const { theme } = useTheme();
   const activePreset = presetOverride || theme?.preset;
-  const [enabled, setEnabled] = useState(() => {
-    try {
-      return localStorage.getItem(MUSIC_PREF_KEY) === "true";
-    } catch {
-      return false;
-    }
-  });
+  // Mặc định luôn tắt khi tải lại trang để tránh trình duyệt chặn autoplay và hiển thị sai trạng thái
+  const [enabled, setEnabled] = useState(() => seasonalMusicPlayer.isPlaying);
 
   useEffect(() => {
     const onSync = (e) => {
@@ -37,11 +30,6 @@ const SeasonalMusicToggle = ({ presetOverride, compact = false, lightMode = fals
   const handleToggle = () => {
     const next = !enabled;
     setEnabled(next);
-    try {
-      localStorage.setItem(MUSIC_PREF_KEY, String(next));
-    } catch {
-      // ignore storage error
-    }
     window.dispatchEvent(new CustomEvent("seasonal-music-sync", { detail: next }));
 
     if (next) {

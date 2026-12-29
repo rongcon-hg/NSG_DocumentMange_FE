@@ -96,6 +96,7 @@ class SeasonalMusicPlayer {
     this.ctx = null;
     this.timerId = null;
     this.audio = null;
+    this.fallbackTimerId = null;
     this.isPlaying = false;
     this.stepIndex = 0;
     this.currentThemeType = "regular";
@@ -132,10 +133,10 @@ class SeasonalMusicPlayer {
     osc.type = "sine";
     osc.frequency.setValueAtTime(freq, now);
 
-    // Nhạc hộp âm nhẹ nhàng, êm tai
+    // Nhạc hộp âm nhẹ nhàng, rõ ràng, êm tai
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.07, now + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.15, durationSec * 0.92));
+    gain.gain.exponentialRampToValueAtTime(0.14, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.18, durationSec * 0.92));
 
     osc.connect(gain);
     gain.connect(this.ctx.destination);
@@ -185,14 +186,31 @@ class SeasonalMusicPlayer {
         audio.preload = "auto";
         this.audio = audio;
 
+        const clearFallbackTimer = () => {
+          if (this.fallbackTimerId) {
+            window.clearTimeout(this.fallbackTimerId);
+            this.fallbackTimerId = null;
+          }
+        };
+
         const handleFallback = () => {
+          clearFallbackTimer();
           if (this.audio === audio && this.isPlaying) {
+            try {
+              audio.pause();
+              audio.src = "";
+            } catch {
+              // ignore cleanup error
+            }
             this.audio = null;
             this.startSynthLoop();
           }
         };
 
+        audio.addEventListener("playing", clearFallbackTimer, { once: true });
         audio.addEventListener("error", handleFallback, { once: true });
+        this.fallbackTimerId = window.setTimeout(handleFallback, 3500);
+
         const playPromise = audio.play();
         if (playPromise && typeof playPromise.catch === "function") {
           playPromise.catch(handleFallback);
@@ -218,6 +236,10 @@ class SeasonalMusicPlayer {
 
   stop() {
     this.isPlaying = false;
+    if (this.fallbackTimerId) {
+      window.clearTimeout(this.fallbackTimerId);
+      this.fallbackTimerId = null;
+    }
     if (this.audio) {
       try {
         this.audio.pause();

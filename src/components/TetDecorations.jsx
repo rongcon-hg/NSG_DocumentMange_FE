@@ -122,6 +122,70 @@ const StarSparkleSvg = ({ size = 18, color = "#FDE047", className = "" }) => (
 
 StarSparkleSvg.propTypes = { size: PropTypes.number, color: PropTypes.string, className: PropTypes.string };
 
+const FivePointStarSvg = ({ size = 20, color = "#FACC15", className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M12 2L14.9 8.6L22 9.3L16.6 14L18.2 21L12 17.3L5.8 21L7.4 14L2 9.3L9.1 8.6L12 2Z"
+      fill={color}
+      stroke="#FDE047"
+      strokeWidth="0.6"
+    />
+  </svg>
+);
+
+FivePointStarSvg.propTypes = { size: PropTypes.number, color: PropTypes.string, className: PropTypes.string };
+
+const VietnamFlagSvg = ({ size = 24, className = "" }) => (
+  <svg
+    width={size}
+    height={Math.round(size * 0.67)}
+    viewBox="0 0 30 20"
+    fill="none"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="0.5" y="0.5" width="29" height="19" rx="2" fill="#DA251D" stroke="#FDE047" strokeWidth="0.7" />
+    <path
+      d="M15 4.2L16.35 8.35H20.7L17.18 10.9L18.52 15.05L15 12.5L11.48 15.05L12.82 10.9L9.3 8.35H13.65L15 4.2Z"
+      fill="#FFFF00"
+    />
+  </svg>
+);
+
+VietnamFlagSvg.propTypes = { size: PropTypes.number, className: PropTypes.string };
+
+const PartyFlagSvg = ({ size = 24, className = "" }) => (
+  <svg
+    width={size}
+    height={Math.round(size * 0.67)}
+    viewBox="0 0 30 20"
+    fill="none"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="0.5" y="0.5" width="29" height="19" rx="2" fill="#DA251D" stroke="#FDE047" strokeWidth="0.7" />
+    {/* Biểu tượng Búa Liềm vàng */}
+    <path
+      d="M16.2 5.2C18.6 6.2 19.7 8.9 18.6 11.4C17.8 13.2 15.8 14.3 13.7 14C12.7 13.8 11.8 13.3 11.2 12.6L12.4 11.6C12.9 12.1 13.5 12.4 14.1 12.5C15.4 12.7 16.7 11.9 17.2 10.7C17.8 9.2 17.2 7.5 15.8 6.6L16.2 5.2Z"
+      fill="#FACC15"
+    />
+    <path
+      d="M10.4 13.8L11.5 14.9L13.1 13.3L12 12.2L10.4 13.8Z"
+      fill="#FACC15"
+    />
+    <path
+      d="M12.3 7.5L13.7 6.1L15.4 7.8L14 9.2L12.3 7.5Z"
+      fill="#FACC15"
+    />
+    <path
+      d="M13.3 8.5L17.9 13.1L16.9 14.1L12.3 9.5L13.3 8.5Z"
+      fill="#FACC15"
+    />
+  </svg>
+);
+
+PartyFlagSvg.propTypes = { size: PropTypes.number, className: PropTypes.string };
+
 export const TetHeaderOverlay = ({ presetKey }) => {
   const { theme } = useTheme();
   const effectsEnabled = useSeasonalEffectsEnabled();
@@ -171,7 +235,21 @@ export const TetHeaderOverlay = ({ presetKey }) => {
           <BlossomSvg size={16} color="#F9A8D4" className="hidden lg:block absolute bottom-2 right-[26%] opacity-85" />
         </>
       )}
-      {(decoType === "new_year" || decoType === "national" || decoType === "teachers") && (
+      {decoType === "national" && (
+        <>
+          <div className="hidden md:flex items-center gap-2.5 absolute top-2.5 left-[26%] opacity-90">
+            <VietnamFlagSvg size={26} />
+            <PartyFlagSvg size={26} />
+            <FivePointStarSvg size={18} />
+          </div>
+          <div className="hidden lg:flex items-center gap-2.5 absolute top-2.5 right-[24%] opacity-90">
+            <FivePointStarSvg size={16} />
+            <PartyFlagSvg size={24} />
+            <VietnamFlagSvg size={24} />
+          </div>
+        </>
+      )}
+      {(decoType === "new_year" || decoType === "teachers") && (
         <>
           <StarSparkleSvg size={18} color="#FDE047" className="hidden md:block absolute top-2 left-[28%] opacity-85" />
           <StarSparkleSvg size={15} color="#FBBF24" className="hidden lg:block absolute bottom-2 right-[26%] opacity-85" />
@@ -216,6 +294,12 @@ export const TetSidebarOverlay = ({ presetKey }) => {
         <>
           <BlossomSvg size={24} color="#FBCFE8" className="absolute top-14 right-3 opacity-55" />
           <BlossomSvg size={20} color="#F9A8D4" className="absolute bottom-20 left-4 opacity-45" />
+        </>
+      ) : decoType === "national" ? (
+        <>
+          <VietnamFlagSvg size={24} className="absolute top-14 right-3 opacity-60" />
+          <PartyFlagSvg size={24} className="absolute bottom-24 left-4 opacity-55" />
+          <FivePointStarSvg size={18} className="absolute bottom-14 right-4 opacity-60" />
         </>
       ) : (
         <>
@@ -469,7 +553,13 @@ export const TetFallingBlossoms = ({ presetKeyOverride }) => {
     if (decoType === "christmas") {
       return <SnowflakeSvg size={item.size} />;
     }
-    if (decoType === "new_year" || decoType === "national" || decoType === "teachers") {
+    if (decoType === "national") {
+      const mod = item.id % 3;
+      if (mod === 0) return <FivePointStarSvg size={item.size} />;
+      if (mod === 1) return <VietnamFlagSvg size={Math.round(item.size * 1.35)} />;
+      return <PartyFlagSvg size={Math.round(item.size * 1.35)} />;
+    }
+    if (decoType === "new_year" || decoType === "teachers") {
       return (
         <StarSparkleSvg
           size={item.size}
