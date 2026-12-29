@@ -379,24 +379,13 @@ export const TetMembersBanner = ({ currentPreset, onApplyTetPreset }) => {
 };
 
 const FALLING_BLOSSOMS = [
-  { id: 1, left: "4%", size: 18, duration: "11s", delay: "-2s", sway: 28, type: "mai" },
-  { id: 2, left: "10%", size: 15, duration: "14s", delay: "-7s", sway: -24, type: "dao" },
-  { id: 3, left: "16%", size: 21, duration: "10s", delay: "-4s", sway: 32, type: "mai" },
-  { id: 4, left: "22%", size: 16, duration: "15s", delay: "-9s", sway: -26, type: "dao" },
-  { id: 5, left: "28%", size: 19, duration: "12s", delay: "-1s", sway: 22, type: "dao" },
-  { id: 6, left: "34%", size: 14, duration: "13s", delay: "-6s", sway: -30, type: "mai" },
-  { id: 7, left: "40%", size: 22, duration: "11.5s", delay: "-10s", sway: 26, type: "mai" },
-  { id: 8, left: "46%", size: 16, duration: "14.5s", delay: "-3s", sway: -22, type: "dao" },
-  { id: 9, left: "52%", size: 18, duration: "10.5s", delay: "-8s", sway: 30, type: "dao" },
-  { id: 10, left: "58%", size: 15, duration: "13.5s", delay: "-5s", sway: -28, type: "mai" },
-  { id: 11, left: "64%", size: 20, duration: "12s", delay: "-11s", sway: 24, type: "mai" },
-  { id: 12, left: "70%", size: 16, duration: "15.5s", delay: "-2.5s", sway: -26, type: "dao" },
-  { id: 13, left: "76%", size: 19, duration: "11s", delay: "-6.5s", sway: 32, type: "dao" },
-  { id: 14, left: "82%", size: 14, duration: "14s", delay: "-9.5s", sway: -20, type: "mai" },
-  { id: 15, left: "88%", size: 21, duration: "10.5s", delay: "-1.5s", sway: 26, type: "mai" },
-  { id: 16, left: "93%", size: 17, duration: "13s", delay: "-4.5s", sway: -24, type: "dao" },
-  { id: 17, left: "13%", size: 14, duration: "16s", delay: "-12s", sway: 20, type: "dao" },
-  { id: 18, left: "79%", size: 15, duration: "14.5s", delay: "-7.5s", sway: -22, type: "mai" },
+  { id: 1, left: "8%", size: 18, duration: "15s", delay: "-2s", sway: 22, type: "mai" },
+  { id: 2, left: "22%", size: 16, duration: "18s", delay: "-9s", sway: -20, type: "dao" },
+  { id: 3, left: "37%", size: 20, duration: "16s", delay: "-5s", sway: 24, type: "mai" },
+  { id: 4, left: "53%", size: 16, duration: "19s", delay: "-12s", sway: -22, type: "dao" },
+  { id: 5, left: "68%", size: 18, duration: "15.5s", delay: "-4s", sway: 20, type: "mai" },
+  { id: 6, left: "82%", size: 16, duration: "17.5s", delay: "-10s", sway: -24, type: "dao" },
+  { id: 7, left: "93%", size: 18, duration: "16.5s", delay: "-7s", sway: 18, type: "mai" },
 ];
 
 const FIREWORK_COLORS = ["#FDE047", "#F59E0B", "#F43F5E", "#38BDF8", "#C084FC", "#34D399"];
@@ -442,7 +431,7 @@ const NewYearFireworks = () => {
     };
 
     const burst = (rocket) => {
-      const count = 32;
+      const count = 20;
       for (let i = 0; i < count; i += 1) {
         const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.15;
         const speed = 1.8 + Math.random() * 3.8;
@@ -462,7 +451,7 @@ const NewYearFireworks = () => {
     const render = (now) => {
       ctx.clearRect(0, 0, width, height);
 
-      if (now - lastSpawn > 850 && rockets.length < 3) {
+      if (now - lastSpawn > 2000 && rockets.length < 2) {
         spawnRocket();
         lastSpawn = now;
       }

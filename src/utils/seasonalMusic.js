@@ -7,11 +7,11 @@ const NOTE = {
   R: 0,
 };
 
-// Nguồn nhạc tiếng Việt có lời công khai (tự động fallback sang Web Audio nếu mạng chặn/offline)
+// Nguồn nhạc tiếng Việt có lời trực tiếp (HTTP 200, tự động fallback sang Web Audio nếu mạng chặn/offline)
 const THEME_AUDIO_URLS = {
-  tet: "https://archive.org/download/ngay-tet-que-em-tam-ca-ao-trang-tet-viet-nct-choice-v.-a-playlist-nhac-cua-tui/Ng%C3%A0y%20T%E1%BA%BFt%20Qu%C3%AA%20Em%20-%20Tam%20Ca%20%C3%81o%20Tr%E1%BA%AFng%20-%20T%E1%BA%BFt%20Vi%E1%BB%87t-%20NCT%20Choice%20-%20V.A%20-%20Playlist%20NhacCuaTui.mp3",
-  new_year: "https://archive.org/download/ngay-tet-que-em-tam-ca-ao-trang-tet-viet-nct-choice-v.-a-playlist-nhac-cua-tui/Ng%C3%A0y%20T%E1%BA%BFt%20Qu%C3%AA%20Em%20-%20Tam%20Ca%20%C3%81o%20Tr%E1%BA%AFng%20-%20T%E1%BA%BFt%20Vi%E1%BB%87t-%20NCT%20Choice%20-%20V.A%20-%20Playlist%20NhacCuaTui.mp3",
-  christmas: "https://archive.org/download/tncd-106-giang-sinh-dac-biet-don-ho/TNCD%20106%20-%20Giang%20Sinh%20Dac%20Biet%20-%20Don%20Ho/01.%20Lien%20Khuc%20Giang%20Sinh%20-%20Don%20Ho.mp3",
+  tet: "https://ia800902.us.archive.org/7/items/ngay-tet-que-em-tam-ca-ao-trang-tet-viet-nct-choice-v.-a-playlist-nhac-cua-tui/Ng%C3%A0y%20T%E1%BA%BFt%20Qu%C3%AA%20Em%20-%20Tam%20Ca%20%C3%81o%20Tr%E1%BA%AFng%20-%20T%E1%BA%BFt%20Vi%E1%BB%87t-%20NCT%20Choice%20-%20V.A%20-%20Playlist%20NhacCuaTui.mp3",
+  new_year: "https://ia800902.us.archive.org/7/items/ngay-tet-que-em-tam-ca-ao-trang-tet-viet-nct-choice-v.-a-playlist-nhac-cua-tui/Ng%C3%A0y%20T%E1%BA%BFt%20Qu%C3%AA%20Em%20-%20Tam%20Ca%20%C3%81o%20Tr%E1%BA%AFng%20-%20T%E1%BA%BFt%20Vi%E1%BB%87t-%20NCT%20Choice%20-%20V.A%20-%20Playlist%20NhacCuaTui.mp3",
+  christmas: "https://dn721807.ca.archive.org/0/items/tncd-106-giang-sinh-dac-biet-don-ho/TNCD%20106%20-%20Giang%20Sinh%20Dac%20Biet%20-%20Don%20Ho/01.%20Lien%20Khuc%20Giang%20Sinh%20-%20Don%20Ho.mp3",
 };
 
 // Giai điệu nhẹ nhàng (nốt, độ dài theo beat) - dùng làm fallback hoặc cho các chủ đề khác
@@ -207,9 +207,10 @@ class SeasonalMusicPlayer {
           }
         };
 
+        audio.addEventListener("canplay", clearFallbackTimer, { once: true });
         audio.addEventListener("playing", clearFallbackTimer, { once: true });
         audio.addEventListener("error", handleFallback, { once: true });
-        this.fallbackTimerId = window.setTimeout(handleFallback, 3500);
+        this.fallbackTimerId = window.setTimeout(handleFallback, 10000);
 
         const playPromise = audio.play();
         if (playPromise && typeof playPromise.catch === "function") {
