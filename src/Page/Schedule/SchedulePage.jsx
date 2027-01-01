@@ -5621,7 +5621,9 @@ const SchedulePage = () => {
                                                                             title="Chỉnh sửa việc con"
                                                                         />
                                                                     )}
-                                                                    {canDeleteSelectedSubtasks && (
+                                                                    {(canDeleteSelectedSubtasks || String(st.createdBy?._id || st.createdBy || '') === String(userId)) &&
+                                                                     st.status === 'TODO' &&
+                                                                     !(Array.isArray(st.assigneeStatuses) && st.assigneeStatuses.some(ms => ms && ms.status && ms.status !== 'TODO')) && (
                                                                         <Popconfirm
                                                                             title="Xóa công việc con?"
                                                                             description="Bạn có chắc chắn muốn xóa việc con này?"
