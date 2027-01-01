@@ -193,6 +193,24 @@ const tableScrollStyles = `
     height: auto !important;
     max-width: 100% !important;
   }
+  .quarterly-plan-select {
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+  .quarterly-plan-select .ant-select-selector {
+    max-width: 100% !important;
+    overflow: hidden !important;
+  }
+  .quarterly-plan-select .ant-select-selection-wrap {
+    min-width: 0 !important;
+    overflow: hidden !important;
+  }
+  .quarterly-plan-select .ant-select-selection-item,
+  .quarterly-plan-select .ant-select-selection-placeholder {
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
   /* Đảm bảo cột fixed: 'right' (Thao tác) có nền trắng, đổ bóng và nổi lên trên các cột khác khi cuộn */
   .quarterly-plan-table .ant-table-cell-fix-right,
   .quarterly-plan-table .ant-table-cell-fix-right-first {
@@ -1851,14 +1869,14 @@ const QuarterlyPlanPage = () => {
     <div className="w-full max-w-full px-2 sm:px-4 md:px-6 py-4 space-y-4 overflow-x-hidden">
       <style>{tableScrollStyles}</style>
       {/* Header & Tiêu đề phân hệ */}
-      <div className="bg-white p-3.5 sm:p-5 rounded-2xl shadow-xs border border-slate-200 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
+      <div className="bg-white p-3.5 sm:p-5 rounded-2xl shadow-xs border border-slate-200 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 min-w-0 max-w-full overflow-hidden">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <span className="p-2 sm:p-2.5 bg-blue-100 text-blue-700 rounded-xl shrink-0">
               <CalendarOutlined className="text-lg sm:text-xl" />
             </span>
-            <div>
-              <Title level={4} className="!mb-0 text-slate-800 text-base sm:text-lg">
+            <div className="min-w-0">
+              <Title level={4} className="!mb-0 text-slate-800 text-base sm:text-lg break-words">
                 Kế Hoạch Quý & Theo Dõi Tiến Độ
               </Title>
               <Text className="text-xs text-slate-500 hidden sm:block">
@@ -1869,9 +1887,9 @@ const QuarterlyPlanPage = () => {
         </div>
 
         {/* Thanh tác vụ chính: Bố trí gọn gàng, chia khối rõ ràng trên Desktop & Mobile */}
-        <div className="flex flex-wrap items-center gap-2.5 w-full xl:w-auto justify-start xl:justify-end">
+        <div className="flex flex-wrap items-center gap-2.5 w-full xl:w-auto justify-start xl:justify-end min-w-0 max-w-full">
           {/* Nhóm chọn Năm & Kế hoạch quý */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 w-full sm:w-auto min-w-0">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto min-w-0 max-w-full">
             {/* Bộ lọc Năm / Năm học của kế hoạch */}
             <Select
               placeholder="Tất cả các năm"
@@ -1888,7 +1906,8 @@ const QuarterlyPlanPage = () => {
                   }
                 }
               }}
-              className="w-full sm:w-36 shrink-0"
+              className="w-full sm:w-36 shrink-0 quarterly-plan-select"
+              dropdownStyle={{ maxWidth: 'calc(100vw - 24px)' }}
               size="middle"
             >
               {availableYears.map((yr) => (
@@ -1905,7 +1924,8 @@ const QuarterlyPlanPage = () => {
               value={selectedPlanId}
               onChange={(val) => setSelectedPlanId(val)}
               filterOption={safeFilterOption}
-              className="w-full flex-1 min-w-0 sm:w-64 md:w-72"
+              className="w-full sm:w-64 md:w-72 min-w-0 quarterly-plan-select"
+              dropdownStyle={{ maxWidth: 'calc(100vw - 24px)' }}
               size="middle"
             >
               {filteredPlans.map((p) => (
@@ -2144,7 +2164,8 @@ const QuarterlyPlanPage = () => {
               onChange={(val) => setFilterDepartment(val)}
               options={departmentSelectOptions}
               filterOption={safeFilterOption}
-              className="flex-1 min-w-[200px]"
+              className="w-full sm:w-auto sm:flex-1 sm:min-w-[200px] quarterly-plan-select"
+              dropdownStyle={{ maxWidth: 'calc(100vw - 24px)' }}
               size="middle"
             />
 
@@ -2156,7 +2177,8 @@ const QuarterlyPlanPage = () => {
               onChange={(val) => setFilterBgh(val)}
               options={bghSelectOptions}
               filterOption={safeFilterOption}
-              className="flex-1 min-w-[180px]"
+              className="w-full sm:w-auto sm:flex-1 sm:min-w-[180px] quarterly-plan-select"
+              dropdownStyle={{ maxWidth: 'calc(100vw - 24px)' }}
               size="middle"
             />
 
@@ -2165,7 +2187,8 @@ const QuarterlyPlanPage = () => {
               allowClear
               value={filterStatus}
               onChange={(val) => setFilterStatus(val)}
-              className="w-full sm:w-60"
+              className="w-full sm:w-60 quarterly-plan-select"
+              dropdownStyle={{ maxWidth: 'calc(100vw - 24px)' }}
               size="middle"
             >
               <Option value="ON_TIME_OR_EARLY">Đúng / Trước hạn</Option>
@@ -2202,9 +2225,9 @@ const QuarterlyPlanPage = () => {
       {/* Hiển thị Danh Sách Nhiệm Vụ Gom Nhóm */}
       <Card
         title={
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-bold text-sm sm:text-base text-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+              <span className="font-bold text-sm sm:text-base text-slate-800 break-words">
                 {currentPlan?.title || 'Bảng Tổng Hợp Kế Hoạch Quý'}
               </span>
               {currentPlan && (
