@@ -184,7 +184,14 @@ const tableScrollStyles = `
     font-size: 13px !important;
   }
   .quarterly-plan-table .ant-table-cell {
-    word-break: normal !important;
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+  }
+  .quarterly-plan-table .ant-tag {
+    white-space: normal !important;
+    word-break: break-word !important;
+    height: auto !important;
+    max-width: 100% !important;
   }
   /* Đảm bảo cột fixed: 'right' (Thao tác) có nền trắng, đổ bóng và nổi lên trên các cột khác khi cuộn */
   .quarterly-plan-table .ant-table-cell-fix-right,
@@ -1864,7 +1871,7 @@ const QuarterlyPlanPage = () => {
         {/* Thanh tác vụ chính: Bố trí gọn gàng, chia khối rõ ràng trên Desktop & Mobile */}
         <div className="flex flex-wrap items-center gap-2.5 w-full xl:w-auto justify-start xl:justify-end">
           {/* Nhóm chọn Năm & Kế hoạch quý */}
-          <div className="flex items-center gap-1.5 w-full sm:w-auto">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 w-full sm:w-auto min-w-0">
             {/* Bộ lọc Năm / Năm học của kế hoạch */}
             <Select
               placeholder="Tất cả các năm"
@@ -1881,7 +1888,7 @@ const QuarterlyPlanPage = () => {
                   }
                 }
               }}
-              className="w-32 sm:w-36 shrink-0"
+              className="w-full sm:w-36 shrink-0"
               size="middle"
             >
               {availableYears.map((yr) => (
@@ -1898,7 +1905,7 @@ const QuarterlyPlanPage = () => {
               value={selectedPlanId}
               onChange={(val) => setSelectedPlanId(val)}
               filterOption={safeFilterOption}
-              className="flex-1 sm:w-64 md:w-72"
+              className="w-full flex-1 min-w-0 sm:w-64 md:w-72"
               size="middle"
             >
               {filteredPlans.map((p) => (
@@ -2337,14 +2344,14 @@ const QuarterlyPlanPage = () => {
                     onClick={() => toggleCollapseGroup(group.groupName)}
                     className="flex items-center justify-between px-3 py-2.5 bg-gradient-to-r from-blue-50 to-indigo-50/70 border-l-4 border-blue-600 rounded-r-lg cursor-pointer select-none hover:from-blue-100/70 hover:to-indigo-100/70 transition-all shadow-2xs group"
                   >
-                    <div className="flex items-center gap-2">
-                      <div className="w-5 h-5 rounded flex items-center justify-center text-blue-600 group-hover:scale-110 transition-transform">
+                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                      <div className="w-5 h-5 rounded flex items-center justify-center text-blue-600 group-hover:scale-110 transition-transform shrink-0">
                         {isCollapsed ? <RightOutlined className="text-xs" /> : <DownOutlined className="text-xs" />}
                       </div>
-                      <span className="font-bold text-sm sm:text-base text-blue-900 uppercase tracking-wide">
+                      <span className="font-bold text-sm sm:text-base text-blue-900 uppercase tracking-wide break-words min-w-0">
                         {group.groupName}
                       </span>
-                      <span className="text-xs text-blue-600 font-semibold bg-white px-2 py-0.5 rounded-full border border-blue-200 shadow-2xs">
+                      <span className="text-xs text-blue-600 font-semibold bg-white px-2 py-0.5 rounded-full border border-blue-200 shadow-2xs shrink-0">
                         {group.items.length} nhiệm vụ
                       </span>
                     </div>
@@ -2420,22 +2427,22 @@ const QuarterlyPlanPage = () => {
                         </div>
 
                         {/* Đầu việc */}
-                        <div className="font-semibold text-slate-800 text-sm leading-snug">
+                        <div className="font-semibold text-slate-800 text-sm leading-snug break-words">
                           {record.taskContent}
                         </div>
 
                         {/* Trình tự thực hiện */}
                         {record.expectedOutcome && (
-                          <div className="text-xs text-slate-500">
+                          <div className="text-xs text-slate-500 break-words">
                             <span className="font-medium text-slate-600">Trình tự thực hiện:</span> {record.expectedOutcome}
                           </div>
                         )}
 
                         {/* Kết quả đầu ra (Phụ lục 3) */}
                         {record.outputResult && (
-                          <div className="text-xs text-emerald-700">
-                            <span className="font-medium text-slate-600">Kết quả đầu ra (PL3):</span>{' '}
-                            <Tag color="green" className="mr-0 font-medium text-[11px]">
+                          <div className="text-xs text-emerald-700 space-y-1">
+                            <span className="font-medium text-slate-600 block">Kết quả đầu ra (PL3):</span>
+                            <Tag color="green" className="mr-0 font-medium text-[11px] whitespace-normal break-words max-w-full h-auto py-0.5 leading-snug">
                               {record.outputResult}
                             </Tag>
                           </div>
@@ -2450,7 +2457,7 @@ const QuarterlyPlanPage = () => {
                             <span className="text-slate-400 font-medium">Chủ trì:</span>
                             {record.assignedDepartments && record.assignedDepartments.length > 0 ? (
                               record.assignedDepartments.map((d) => (
-                                <Tag color="cyan" key={d._id} className="text-[11px] mr-0">
+                                <Tag color="cyan" key={d._id} className="text-[11px] mr-0 whitespace-normal break-words max-w-full h-auto py-0.5 leading-snug">
                                   {d.departmentName}
                                 </Tag>
                               ))
@@ -2463,7 +2470,7 @@ const QuarterlyPlanPage = () => {
                             <div className="flex flex-wrap items-center gap-1">
                               <span className="text-slate-400 font-medium">Phối hợp:</span>
                               {record.coordinatingDepartments.map((d) => (
-                                <Tag key={d._id} className="text-[11px] text-slate-500 mr-0">
+                                <Tag key={d._id} className="text-[11px] text-slate-500 mr-0 whitespace-normal break-words max-w-full h-auto py-0.5 leading-snug">
                                   {d.departmentName}
                                 </Tag>
                               ))}
@@ -2474,7 +2481,7 @@ const QuarterlyPlanPage = () => {
                             <div className="flex flex-wrap items-center gap-1">
                               <span className="text-slate-400 font-medium">BGH:</span>
                               {record.bghInCharge.map((u) => (
-                                <Tag color="purple" key={u._id} className="text-[11px] mr-0">
+                                <Tag color="purple" key={u._id} className="text-[11px] mr-0 whitespace-normal break-words max-w-full h-auto py-0.5 leading-snug">
                                   {u.name}
                                 </Tag>
                               ))}
@@ -2483,21 +2490,21 @@ const QuarterlyPlanPage = () => {
                         </div>
 
                         {/* Trạng thái & Lý do tạm dừng nếu có */}
-                        <div className="flex items-center gap-1.5 pt-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                           <span className="text-slate-400 text-xs">Trạng thái:</span>
                           {(() => {
                             const opt = STATUS_OPTIONS.find((s) => s.value === record.status) || STATUS_OPTIONS[0];
                             if (record.status === 'PAUSED' && record.pauseReason) {
                               return (
                                 <Tooltip title={`Lý do: ${record.pauseReason}`}>
-                                  <Tag color={opt.color} className="text-[11px] font-semibold mr-0">
+                                  <Tag color={opt.color} className="text-[11px] font-semibold mr-0 whitespace-normal break-words max-w-full h-auto py-0.5 leading-snug">
                                     {opt.label} ({record.pauseReason})
                                   </Tag>
                                 </Tooltip>
                               );
                             }
                             return (
-                              <Tag color={opt.color} className="text-[11px] font-semibold mr-0">
+                              <Tag color={opt.color} className="text-[11px] font-semibold mr-0 whitespace-normal break-words max-w-full h-auto py-0.5 leading-snug">
                                 {opt.label}
                               </Tag>
                             );
@@ -3400,12 +3407,12 @@ const QuarterlyPlanPage = () => {
         centered
       >
         {detailItem && (
-          <div className="space-y-4 pt-2 text-xs">
+          <div className="space-y-4 pt-2 text-xs min-w-0">
             <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl space-y-1">
-              <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wide">
+              <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wide block break-words">
                 {detailItem.groupName}
               </span>
-              <div className="text-sm font-bold text-slate-800 leading-snug">
+              <div className="text-sm font-bold text-slate-800 leading-snug break-words">
                 {detailItem.taskContent}
               </div>
             </div>
@@ -3413,7 +3420,7 @@ const QuarterlyPlanPage = () => {
             <Row gutter={[16, 16]}>
               <Col span={24}>
                 <span className="text-slate-400 font-medium block">Trình tự thực hiện:</span>
-                <span className="font-semibold text-slate-800 text-sm whitespace-pre-line">
+                <span className="font-semibold text-slate-800 text-sm whitespace-pre-line break-words block">
                   {detailItem.expectedOutcome || '—'}
                 </span>
               </Col>
@@ -3422,7 +3429,7 @@ const QuarterlyPlanPage = () => {
                 <span className="text-slate-400 font-medium block">Kết quả đầu ra / Sản phẩm (Phụ lục 3):</span>
                 <div className="mt-1">
                   {detailItem.outputResult ? (
-                    <Tag color="green" className="font-semibold text-xs py-0.5 px-2">
+                    <Tag color="green" className="font-semibold text-xs py-1 px-2.5 mr-0 whitespace-normal break-words max-w-full h-auto leading-snug">
                       {detailItem.outputResult}
                     </Tag>
                   ) : (
@@ -3436,7 +3443,7 @@ const QuarterlyPlanPage = () => {
                 <div className="flex flex-wrap gap-1 mt-1">
                   {detailItem.assignedDepartments && detailItem.assignedDepartments.length > 0 ? (
                     detailItem.assignedDepartments.map((d) => (
-                      <Tag color="cyan" key={d._id} className="font-semibold text-xs">
+                      <Tag color="cyan" key={d._id} className="font-semibold text-xs mr-0 whitespace-normal break-words max-w-full h-auto py-0.5 leading-snug">
                         {d.departmentName}
                       </Tag>
                     ))
@@ -3451,7 +3458,7 @@ const QuarterlyPlanPage = () => {
                 <div className="flex flex-wrap gap-1 mt-1">
                   {detailItem.coordinatingDepartments && detailItem.coordinatingDepartments.length > 0 ? (
                     detailItem.coordinatingDepartments.map((d) => (
-                      <Tag key={d._id} className="text-slate-600 text-xs">
+                      <Tag key={d._id} className="text-slate-600 text-xs mr-0 whitespace-normal break-words max-w-full h-auto py-0.5 leading-snug">
                         {d.departmentName}
                       </Tag>
                     ))
@@ -3466,7 +3473,7 @@ const QuarterlyPlanPage = () => {
                 <div className="flex flex-wrap gap-1 mt-1">
                   {detailItem.bghInCharge && detailItem.bghInCharge.length > 0 ? (
                     detailItem.bghInCharge.map((u) => (
-                      <Tag color="purple" key={u._id} className="font-semibold text-xs">
+                      <Tag color="purple" key={u._id} className="font-semibold text-xs mr-0 whitespace-normal break-words max-w-full h-auto py-0.5 leading-snug">
                         {u.name}{u.position?.positionName ? `: ${u.position.positionName}` : ''}
                       </Tag>
                     ))
@@ -3507,7 +3514,7 @@ const QuarterlyPlanPage = () => {
                   {(() => {
                     const opt = STATUS_OPTIONS.find((s) => s.value === detailItem.status) || STATUS_OPTIONS[0];
                     return (
-                      <Tag color={opt.color} className="font-bold text-xs">
+                      <Tag color={opt.color} className="font-bold text-xs mr-0 whitespace-normal break-words max-w-full h-auto py-0.5 leading-snug">
                         {opt.label}
                       </Tag>
                     );
@@ -3518,7 +3525,7 @@ const QuarterlyPlanPage = () => {
               {detailItem.status === 'PAUSED' && detailItem.pauseReason && (
                 <Col span={24}>
                   <span className="text-amber-600 font-medium block">Lý do tạm ngưng:</span>
-                  <div className="p-2 bg-amber-50 rounded-lg text-amber-900 text-xs mt-1 border border-amber-200">
+                  <div className="p-2 bg-amber-50 rounded-lg text-amber-900 text-xs mt-1 border border-amber-200 break-words">
                     {detailItem.pauseReason}
                   </div>
                 </Col>
@@ -3534,7 +3541,7 @@ const QuarterlyPlanPage = () => {
               {detailItem.manualRemark && (
                 <Col span={24}>
                   <span className="text-slate-400 font-medium block">Ghi chú thêm:</span>
-                  <div className="p-2 bg-slate-50 rounded-lg text-slate-700 text-xs mt-1 border border-slate-200">
+                  <div className="p-2 bg-slate-50 rounded-lg text-slate-700 text-xs mt-1 border border-slate-200 break-words whitespace-pre-line">
                     {detailItem.manualRemark}
                   </div>
                 </Col>
@@ -3542,13 +3549,13 @@ const QuarterlyPlanPage = () => {
 
               {detailItem.createdTaskId && (
                 <Col span={24}>
-                  <div className="p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl flex items-center justify-between">
-                    <div>
+                  <div className="p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="min-w-0">
                       <div className="text-[11px] font-semibold text-indigo-700 uppercase tracking-wide flex items-center gap-1.5">
-                        <ScheduleOutlined />
+                        <ScheduleOutlined className="shrink-0" />
                         <span>Công việc đã tự động phân công trên hệ thống</span>
                       </div>
-                      <div className="text-xs text-slate-700 font-medium mt-0.5">
+                      <div className="text-xs text-slate-700 font-medium mt-0.5 break-words">
                         {typeof detailItem.createdTaskId === 'object' && detailItem.createdTaskId.title
                           ? detailItem.createdTaskId.title
                           : detailItem.taskContent}
@@ -3558,7 +3565,7 @@ const QuarterlyPlanPage = () => {
                       type="primary"
                       size="small"
                       icon={<LinkOutlined />}
-                      className="bg-indigo-600 hover:bg-indigo-500 text-xs shrink-0"
+                      className="bg-indigo-600 hover:bg-indigo-500 text-xs shrink-0 self-start sm:self-center"
                       onClick={() => {
                         const taskId = detailItem.createdTaskId._id || detailItem.createdTaskId;
                         window.open(`/schedule?taskId=${taskId}`, '_blank');
@@ -3573,9 +3580,9 @@ const QuarterlyPlanPage = () => {
               {/* Lịch sử ghi nhận và các mốc thời gian cập nhật trạng thái */}
               <Col span={24}>
                 <div className="p-3 bg-purple-50/70 rounded-xl border border-purple-200">
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2">
                     <span className="font-bold text-xs flex items-center gap-1.5 text-purple-900">
-                      <HistoryOutlined className="text-purple-600" />
+                      <HistoryOutlined className="text-purple-600 shrink-0" />
                       Lịch sử ghi nhận & cập nhật trạng thái ({detailItem.history?.length || 0}):
                     </span>
                     <span className="text-[11px] text-slate-500 font-medium">
@@ -3655,20 +3662,20 @@ const QuarterlyPlanPage = () => {
           <div className="space-y-4 pt-2 text-xs">
             {/* Tóm tắt nhiệm vụ */}
             <div className="p-3 bg-purple-50 border border-purple-200 rounded-xl space-y-1">
-              <span className="text-[11px] font-bold text-purple-800 uppercase tracking-wide">
+              <span className="text-[11px] font-bold text-purple-800 uppercase tracking-wide block break-words">
                 {historyItem.groupName}
               </span>
-              <div className="text-sm font-bold text-slate-800 leading-snug">
+              <div className="text-sm font-bold text-slate-800 leading-snug break-words">
                 {historyItem.taskContent}
               </div>
-              <div className="text-[11px] text-slate-500 pt-1 flex items-center gap-2">
+              <div className="text-[11px] text-slate-500 pt-1 flex flex-wrap items-center gap-2">
                 <span>Trạng thái hiện tại:</span>
                 {(() => {
                   const opt = STATUS_OPTIONS.find((s) => s.value === historyItem.status) || STATUS_OPTIONS[0];
-                  return <Tag color={opt.color} className="font-semibold mr-0">{opt.label}</Tag>;
+                  return <Tag color={opt.color} className="font-semibold mr-0 whitespace-normal break-words max-w-full h-auto py-0.5 leading-snug">{opt.label}</Tag>;
                 })()}
                 {historyItem.pauseReason && (
-                  <span className="text-amber-700 italic">({historyItem.pauseReason})</span>
+                  <span className="text-amber-700 italic break-words">({historyItem.pauseReason})</span>
                 )}
               </div>
             </div>
@@ -3810,6 +3817,7 @@ const QuarterlyPlanPage = () => {
             pagination={{ pageSize: 8, showSizeChanger: false }}
             size="small"
             bordered
+            scroll={{ x: 640 }}
             className="rounded-lg overflow-hidden text-xs"
             columns={[
               {
